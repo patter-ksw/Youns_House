@@ -621,8 +621,6 @@ export class Canvas2DController {
             ctx.save();
             roundRect(ctx, -w / 2, -h / 2, w, h, radius);
             ctx.clip();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-            ctx.fillRect(-w / 2, -h / 2, w, h);
             ctx.drawImage(furnImg, -w / 2, -h / 2, w, h);
             ctx.restore();
         } else {

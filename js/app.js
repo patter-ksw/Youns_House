@@ -48,6 +48,7 @@ import {
 import { Canvas2DController } from './canvas2d.js';
 import { RoomDetailCanvas } from './roomDetailCanvas.js';
 import { Viewer3DController } from './viewer3d.js';
+import { processFurnitureImage } from './imageProcessor.js';
 
 let canvas2d = null;
 let roomDetailCanvas = null;
@@ -61,6 +62,7 @@ let pendingRoomRect = null;
 let selectedCatalogFurnitureId = null;
 let lastAddedFurnitureId = null;
 let pendingFurnitureImageFile = null;
+let rawFurnitureImageSource = null;
 let currentFurnitureImageUrl = '';
 
 // ============================================================================
@@ -601,9 +603,10 @@ function placeFurnitureQuick(furn) {
     showToast(`'${furn.name}'을(를) 도면에 배치했습니다.`);
 }
 
-function updateFurnitureImagePreview(src) {
+function updateFurnitureImagePreview(src, metaText = '') {
     const wrap = document.getElementById('furn-image-preview-wrap');
     const img = document.getElementById('furn-image-preview');
+    const meta = document.getElementById('furn-image-meta');
     const clearBtn = document.getElementById('btn-furn-image-clear');
     if (!wrap || !img || !clearBtn) return;
 
@@ -611,10 +614,39 @@ function updateFurnitureImagePreview(src) {
         img.src = src;
         wrap.style.display = 'block';
         clearBtn.style.display = 'inline-flex';
+        if (meta) {
+            meta.textContent = metaText;
+            meta.style.display = metaText ? 'inline-block' : 'none';
+        }
     } else {
         img.removeAttribute('src');
         wrap.style.display = 'none';
         clearBtn.style.display = 'none';
+        if (meta) {
+            meta.textContent = '';
+            meta.style.display = 'none';
+        }
+    }
+}
+
+async function reprocessFurnitureImagePreview() {
+    if (!rawFurnitureImageSource) return;
+    const autoTrim = document.getElementById('chk-furn-autotrim')?.checked ?? true;
+    const removeBg = document.getElementById('chk-furn-removebg')?.checked ?? false;
+
+    try {
+        const res = await processFurnitureImage(rawFurnitureImageSource, { autoTrim, removeBg });
+        pendingFurnitureImageFile = res.file;
+        const statusLabel = res.trimmed
+            ? `여백 제거됨: ${res.origWidth}×${res.origHeight} → ${res.outWidth}×${res.outHeight} px`
+            : `${res.outWidth}×${res.outHeight} px${removeBg ? ' (외곽 배경 투명화)' : ''}`;
+        updateFurnitureImagePreview(res.previewUrl, statusLabel);
+    } catch (err) {
+        console.warn('이미지 여백 처리 실패, 원본 사용:', err);
+        if (rawFurnitureImageSource instanceof File) {
+            pendingFurnitureImageFile = rawFurnitureImageSource;
+            updateFurnitureImagePreview(URL.createObjectURL(rawFurnitureImageSource), '원본 이미지');
+        }
     }
 }
 
@@ -632,9 +664,18 @@ function openFurnitureModal(furn = null) {
 
     pendingFurnitureImageFile = null;
     currentFurnitureImageUrl = furn?.image_url || '';
+    rawFurnitureImageSource = furn?.image_url || null;
     const fileInput = document.getElementById('furn-image-file');
     if (fileInput) fileInput.value = '';
-    updateFurnitureImagePreview(currentFurnitureImageUrl);
+    const trimChk = document.getElementById('chk-furn-autotrim');
+    const bgChk = document.getElementById('chk-furn-removebg');
+    if (trimChk) trimChk.checked = true;
+    if (bgChk) bgChk.checked = false;
+
+    updateFurnitureImagePreview(
+        currentFurnitureImageUrl,
+        currentFurnitureImageUrl ? '등록된 이미지 (아래 체크 변경 시 여백/배경 재처리 가능)' : ''
+    );
 
     openModal('furniture-modal');
     setTimeout(() => document.getElementById('furn-name')?.focus(), 50);
@@ -1380,7 +1421,7 @@ function bindGlobalUI() {
     document.getElementById('btn-refresh-furniture')?.addEventListener('click', () => refreshFurnitureCatalog(true));
     document.getElementById('btn-add-furniture')?.addEventListener('click', () => openFurnitureModal(null));
     document.getElementById('furniture-form')?.addEventListener('submit', handleFurnitureSubmit);
-    document.getElementById('furn-image-file')?.addEventListener('change', (e) => {
+    document.getElementById('furn-image-file')?.addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         if (!file.type.startsWith('image/')) {
@@ -1388,11 +1429,18 @@ function bindGlobalUI() {
             e.target.value = '';
             return;
         }
-        pendingFurnitureImageFile = file;
-        updateFurnitureImagePreview(URL.createObjectURL(file));
+        rawFurnitureImageSource = file;
+        await reprocessFurnitureImagePreview();
+    });
+    document.getElementById('chk-furn-autotrim')?.addEventListener('change', () => {
+        if (rawFurnitureImageSource) reprocessFurnitureImagePreview();
+    });
+    document.getElementById('chk-furn-removebg')?.addEventListener('change', () => {
+        if (rawFurnitureImageSource) reprocessFurnitureImagePreview();
     });
     document.getElementById('btn-furn-image-clear')?.addEventListener('click', () => {
         pendingFurnitureImageFile = null;
+        rawFurnitureImageSource = null;
         currentFurnitureImageUrl = '';
         const input = document.getElementById('furn-image-file');
         if (input) input.value = '';

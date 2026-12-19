@@ -1704,9 +1704,23 @@ button, input, select, textarea {
     flex: 1;
 }
 
+.furn-image-options {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 7px;
+}
+
 .furn-image-preview-wrap {
     margin-top: 8px;
-    background: var(--bg-surface-soft);
+    background-color: #f8f7fc;
+    background-image:
+        linear-gradient(45deg, #ebe8f5 25%, transparent 25%),
+        linear-gradient(-45deg, #ebe8f5 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #ebe8f5 75%),
+        linear-gradient(-45deg, transparent 75%, #ebe8f5 75%);
+    background-size: 12px 12px;
+    background-position: 0 0, 0 6px, 6px -6px, -6px 0;
     border: 1px solid var(--border);
     border-radius: 9px;
     padding: 8px;
@@ -1715,9 +1729,21 @@ button, input, select, textarea {
 
 .furn-image-preview-wrap img {
     max-width: 100%;
-    max-height: 110px;
+    max-height: 118px;
     object-fit: contain;
-    border-radius: 6px;
+    border-radius: 4px;
+    border: 1px dashed rgba(109, 74, 255, 0.35);
+}
+
+.furn-image-meta {
+    margin-top: 5px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--accent);
+    background: rgba(255, 255, 255, 0.9);
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
 }
 
 /* Save Mode Radios */

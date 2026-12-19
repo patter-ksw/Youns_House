@@ -454,8 +454,19 @@
                         <input type="file" id="furn-image-file" accept="image/png,image/jpeg,image/webp,image/gif" class="form-control form-control-file">
                         <button type="button" id="btn-furn-image-clear" class="btn btn-xs btn-secondary" style="display:none;">제거</button>
                     </div>
+                    <div class="furn-image-options">
+                        <label class="toggle-mini" title="이미지 주변의 흰색·단색·투명 여백을 자동으로 잘라 실제 가구만 cm 크기에 딱 맞게 사용합니다">
+                            <input type="checkbox" id="chk-furn-autotrim" checked>
+                            <span>여백 자동 제거</span>
+                        </label>
+                        <label class="toggle-mini" title="가구 바깥쪽의 흰색/단색 배경을 투명하게 제거합니다">
+                            <input type="checkbox" id="chk-furn-removebg">
+                            <span>외곽 배경 투명화</span>
+                        </label>
+                    </div>
                     <div id="furn-image-preview-wrap" class="furn-image-preview-wrap" style="display:none;">
                         <img id="furn-image-preview" alt="가구 이미지 미리보기">
+                        <div id="furn-image-meta" class="furn-image-meta"></div>
                     </div>
                 </div>
 
