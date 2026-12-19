@@ -57,6 +57,8 @@ let pendingUploadFile = null;
 let pendingUploadImageMeta = null;
 let pendingCalMeasurement = null;
 let pendingRoomRect = null;
+let selectedCatalogFurnitureId = null;
+let lastAddedFurnitureId = null;
 
 // ============================================================================
 // Bootstrap
@@ -425,6 +427,29 @@ async function handleCalibrationSubmit(e) {
 // Furniture Catalog (Left Sidebar — Scrollable + Drag & Drop)
 // ============================================================================
 
+function setCategoryFilter(cat) {
+    state.categoryFilter = cat;
+    document.querySelectorAll('#category-chips .chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.cat === cat);
+    });
+}
+
+async function refreshFurnitureCatalog(showFeedback = false) {
+    const uid = state.user?.id || null;
+    try {
+        const fresh = await fetchFurniture(uid);
+        state.furnitureCatalog = fresh;
+        renderFurnitureCatalog();
+        if (showFeedback) {
+            showToast(`가구 목록을 새로고침했습니다 (${fresh.length}개).`, 'success');
+        }
+    } catch (err) {
+        if (showFeedback) {
+            showToast('가구 목록 새로고침 오류: ' + err.message, 'error');
+        }
+    }
+}
+
 function renderFurnitureCatalog() {
     const listEl = document.getElementById('furniture-list');
     if (!listEl) return;
@@ -433,8 +458,9 @@ function renderFurnitureCatalog() {
     const cat = state.categoryFilter;
 
     const filtered = state.furnitureCatalog.filter((f) => {
+        if (!f) return false;
         if (cat !== '전체' && (f.category || '기타') !== cat) return false;
-        if (q && !f.name.toLowerCase().includes(q) && !(f.memo || '').toLowerCase().includes(q)) return false;
+        if (q && !(f.name || '').toLowerCase().includes(q) && !(f.memo || '').toLowerCase().includes(q)) return false;
         return true;
     });
 
@@ -449,8 +475,11 @@ function renderFurnitureCatalog() {
         return;
     }
 
-    listEl.innerHTML = filtered.map((f) => `
-        <div class="furniture-card" draggable="true" data-furn-id="${f.id}">
+    listEl.innerHTML = filtered.map((f) => {
+        const isSelected = String(f.id) === String(selectedCatalogFurnitureId);
+        const isJustAdded = String(f.id) === String(lastAddedFurnitureId);
+        return `
+        <div class="furniture-card ${isSelected ? 'selected' : ''} ${isJustAdded ? 'just-added' : ''}" draggable="true" data-furn-id="${f.id}">
             <div class="furn-swatch" style="background:${escapeHtml(f.color || '#7c4dff')};">
                 ${escapeHtml((f.name || '?').slice(0, 2))}
             </div>
@@ -469,15 +498,28 @@ function renderFurnitureCatalog() {
                 </div>
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 
-    // Bind drag & button events on each card
+    // Bind click, double-click, drag & button events on each card
     listEl.querySelectorAll('.furniture-card').forEach((card) => {
         const furnId = card.dataset.furnId;
         const furn = state.furnitureCatalog.find((x) => String(x.id) === String(furnId));
         if (!furn) return;
 
+        card.addEventListener('click', () => {
+            selectedCatalogFurnitureId = furn.id;
+            listEl.querySelectorAll('.furniture-card').forEach((c) => {
+                c.classList.toggle('selected', c.dataset.furnId === String(furn.id));
+            });
+        });
+
+        card.addEventListener('dblclick', () => {
+            placeFurnitureQuick(furn);
+        });
+
         card.addEventListener('dragstart', (e) => {
+            selectedCatalogFurnitureId = furn.id;
             window.__draggingFurniture = furn;
             e.dataTransfer.setData('application/x-youns-furniture', JSON.stringify(furn));
             e.dataTransfer.effectAllowed = 'copy';
@@ -502,6 +544,14 @@ function renderFurnitureCatalog() {
             handleDeleteFurniture(furn);
         });
     });
+
+    if (lastAddedFurnitureId !== null) {
+        listEl.scrollTop = 0;
+        const clearId = lastAddedFurnitureId;
+        setTimeout(() => {
+            if (lastAddedFurnitureId === clearId) lastAddedFurnitureId = null;
+        }, 1500);
+    }
 }
 
 function placeFurnitureQuick(furn) {
@@ -548,7 +598,8 @@ function openFurnitureModal(furn = null) {
     document.getElementById('furniture-modal-title').textContent = furn ? '가구 정보 수정' : '새 가구 등록';
     document.getElementById('furn-id').value = furn ? furn.id : '';
     document.getElementById('furn-name').value = furn ? furn.name : '';
-    document.getElementById('furn-category').value = furn ? (furn.category || '기타') : '주방';
+    const defaultCat = state.categoryFilter && state.categoryFilter !== '전체' ? state.categoryFilter : '거실';
+    document.getElementById('furn-category').value = furn ? (furn.category || '기타') : defaultCat;
     document.getElementById('furn-width').value = furn ? furn.width_cm : '';
     document.getElementById('furn-depth').value = furn ? furn.depth_cm : '';
     document.getElementById('furn-height').value = furn ? furn.height_cm : '';
@@ -561,6 +612,8 @@ function openFurnitureModal(furn = null) {
 
 async function handleFurnitureSubmit(e) {
     e.preventDefault();
+    const form = e.currentTarget;
+    const submitBtn = form?.querySelector('button[type="submit"]');
     const id = document.getElementById('furn-id').value;
     const payload = {
         name: document.getElementById('furn-name').value.trim(),
@@ -577,30 +630,73 @@ async function handleFurnitureSubmit(e) {
         return;
     }
 
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '저장 중...';
+    }
+
     const uid = state.user?.id || null;
     try {
+        let savedItem = null;
         if (id) {
-            const updated = await updateFurniture(uid, id, payload);
-            const idx = state.furnitureCatalog.findIndex((x) => String(x.id) === String(id));
-            if (idx >= 0) state.furnitureCatalog[idx] = updated || { ...state.furnitureCatalog[idx], ...payload };
+            savedItem = await updateFurniture(uid, id, payload);
             showToast(`'${payload.name}' 정보가 수정되었습니다.`, 'success');
         } else {
-            const created = await createFurniture(uid, payload);
-            state.furnitureCatalog.unshift(created);
+            savedItem = await createFurniture(uid, payload);
             showToast(`'${payload.name}'이(가) 가구 목록에 등록되었습니다.`, 'success');
         }
+
+        // Always re-fetch latest list from DB so left catalog is 100% in sync immediately
+        const freshList = await fetchFurniture(uid);
+        if (Array.isArray(freshList) && freshList.length > 0) {
+            state.furnitureCatalog = freshList;
+        } else if (savedItem) {
+            if (id) {
+                const idx = state.furnitureCatalog.findIndex((x) => String(x.id) === String(id));
+                if (idx >= 0) state.furnitureCatalog[idx] = savedItem;
+            } else {
+                state.furnitureCatalog.unshift(savedItem);
+            }
+        }
+
+        // Ensure active category filter or search text does not hide the newly saved furniture
+        if (state.categoryFilter !== '전체' && state.categoryFilter !== payload.category) {
+            setCategoryFilter('전체');
+        }
+        if (state.searchQuery) {
+            const q = state.searchQuery.toLowerCase();
+            if (!payload.name.toLowerCase().includes(q) && !payload.memo.toLowerCase().includes(q)) {
+                state.searchQuery = '';
+                const searchEl = document.getElementById('furniture-search');
+                if (searchEl) searchEl.value = '';
+            }
+        }
+
+        const targetId = savedItem?.id || freshList?.[0]?.id || id || null;
+        selectedCatalogFurnitureId = targetId;
+        lastAddedFurnitureId = targetId;
+
         closeModal('furniture-modal');
         renderFurnitureCatalog();
     } catch (err) {
         showToast('가구 저장 오류: ' + err.message, 'error');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '저장';
+        }
     }
 }
 
 async function handleDeleteFurniture(furn) {
     if (!confirm(`'${furn.name}'을(를) 가구 목록에서 삭제할까요?\n(이미 도면에 배치된 가구 기록은 유지됩니다.)`)) return;
     try {
-        await deleteFurniture(state.user?.id || null, furn.id);
-        state.furnitureCatalog = state.furnitureCatalog.filter((x) => String(x.id) !== String(furn.id));
+        const uid = state.user?.id || null;
+        await deleteFurniture(uid, furn.id);
+        state.furnitureCatalog = await fetchFurniture(uid);
+        if (String(selectedCatalogFurnitureId) === String(furn.id)) {
+            selectedCatalogFurnitureId = null;
+        }
         renderFurnitureCatalog();
         showToast(`'${furn.name}'을(를) 삭제했습니다.`);
     } catch (err) {
@@ -616,8 +712,10 @@ async function handleSeedFurniturePresets() {
         return;
     }
     try {
-        const created = await createFurnitureBatch(state.user?.id || null, toInsert);
-        state.furnitureCatalog = [...created, ...state.furnitureCatalog];
+        const uid = state.user?.id || null;
+        const created = await createFurnitureBatch(uid, toInsert);
+        state.furnitureCatalog = await fetchFurniture(uid);
+        setCategoryFilter('전체');
         renderFurnitureCatalog();
         showToast(`기본 가구 ${created.length}종이 추가되었습니다!`, 'success');
     } catch (err) {
@@ -660,9 +758,8 @@ async function handleRoomSubmit(e) {
     const uid = state.user?.id || null;
     try {
         if (editId) {
-            const updated = await updateRoom(uid, editId, { name, color });
-            const idx = state.rooms.findIndex((r) => String(r.id) === String(editId));
-            if (idx >= 0) state.rooms[idx] = updated || { ...state.rooms[idx], name, color };
+            await updateRoom(uid, editId, { name, color });
+            state.rooms = await fetchRooms(uid, state.currentFloorplan.id);
             showToast(`공간 '${name}'이(가) 수정되었습니다.`, 'success');
         } else if (pendingRoomRect) {
             const created = await createRoom(uid, {
@@ -671,8 +768,8 @@ async function handleRoomSubmit(e) {
                 color,
                 ...pendingRoomRect,
             });
-            state.rooms.push(created);
-            state.selectedRoomId = created.id;
+            state.rooms = await fetchRooms(uid, state.currentFloorplan.id);
+            state.selectedRoomId = created?.id || state.rooms[state.rooms.length - 1]?.id || null;
             setActiveTool('select');
             showToast(`'${name}' 공간이 등록되었습니다. 오른쪽에서 자세히 확인할 수 있어요!`, 'success');
         }
@@ -1221,6 +1318,7 @@ function bindGlobalUI() {
     });
 
     // Furniture catalog controls
+    document.getElementById('btn-refresh-furniture')?.addEventListener('click', () => refreshFurnitureCatalog(true));
     document.getElementById('btn-add-furniture')?.addEventListener('click', () => openFurnitureModal(null));
     document.getElementById('furniture-form')?.addEventListener('submit', handleFurnitureSubmit);
     document.getElementById('btn-seed-furniture')?.addEventListener('click', handleSeedFurniturePresets);
@@ -1232,9 +1330,7 @@ function bindGlobalUI() {
 
     document.querySelectorAll('#category-chips .chip').forEach((chip) => {
         chip.addEventListener('click', () => {
-            document.querySelectorAll('#category-chips .chip').forEach((c) => c.classList.remove('active'));
-            chip.classList.add('active');
-            state.categoryFilter = chip.dataset.cat;
+            setCategoryFilter(chip.dataset.cat);
             renderFurnitureCatalog();
         });
     });

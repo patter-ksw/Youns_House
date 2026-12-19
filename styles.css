@@ -501,6 +501,13 @@ button, input, select, textarea {
     color: var(--text-primary);
 }
 
+.panel-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
 .panel-sub {
     display: block;
     font-size: 0.72rem;
@@ -625,6 +632,21 @@ button, input, select, textarea {
 
 .furniture-card.dragging {
     opacity: 0.45;
+}
+
+.furniture-card.selected {
+    background: #f5f3ff;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.furniture-card.just-added {
+    animation: cardFlash 1.4s ease-out;
+}
+
+@keyframes cardFlash {
+    0% { background: #ddd6fe; border-color: var(--accent); transform: scale(1.02); }
+    100% { background: var(--bg-surface-soft); transform: scale(1); }
 }
 
 .furn-swatch {

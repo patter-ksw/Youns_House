@@ -187,7 +187,7 @@ export async function createFloorplan(userId, payload) {
             .from('yh_floorplans')
             .insert([{ ...payload, user_id: userId }])
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -212,7 +212,7 @@ export async function updateFloorplan(userId, id, patch) {
             .eq('id', id)
             .eq('user_id', userId)
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -264,7 +264,7 @@ export async function createFurniture(userId, payload) {
             .from('yh_furniture')
             .insert([{ ...payload, user_id: userId }])
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -312,7 +312,7 @@ export async function updateFurniture(userId, id, patch) {
             .eq('id', id)
             .eq('user_id', userId)
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -363,7 +363,7 @@ export async function createRoom(userId, payload) {
             .from('yh_rooms')
             .insert([{ ...payload, user_id: userId }])
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -388,7 +388,7 @@ export async function updateRoom(userId, id, patch) {
             .eq('id', id)
             .eq('user_id', userId)
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -445,7 +445,7 @@ export async function createLayout(userId, payload) {
             .from('yh_layouts')
             .insert([{ ...payload, user_id: userId }])
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
@@ -470,7 +470,7 @@ export async function updateLayout(userId, id, patch) {
             .eq('id', id)
             .eq('user_id', userId)
             .select()
-            .single();
+            .maybeSingle();
         if (error) throw error;
         return data;
     }
