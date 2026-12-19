@@ -81,8 +81,7 @@ export class Viewer3DController {
         this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         this.renderer.setSize(w, h);
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.enabled = false;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.08;
 
@@ -101,19 +100,9 @@ export class Viewer3DController {
         hemi.position.set(0, 20, 0);
         this.scene.add(hemi);
 
-        const sun = new THREE.DirectionalLight(0xfffaf0, 1.15);
+        const sun = new THREE.DirectionalLight(0xfffaf0, 1.05);
         sun.position.set(10, 18, 12);
-        sun.castShadow = true;
-        sun.shadow.mapSize.width = 2048;
-        sun.shadow.mapSize.height = 2048;
-        sun.shadow.camera.near = 1;
-        sun.shadow.camera.far = 55;
-        const d = 16;
-        sun.shadow.camera.left = -d;
-        sun.shadow.camera.right = d;
-        sun.shadow.camera.top = d;
-        sun.shadow.camera.bottom = -d;
-        sun.shadow.bias = -0.0005;
+        sun.castShadow = false;
         this.scene.add(sun);
 
         const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.4);
@@ -236,7 +225,7 @@ export class Viewer3DController {
         const slabMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02 });
         const slab = new THREE.Mesh(slabGeo, slabMat);
         slab.position.y = -0.045;
-        slab.receiveShadow = true;
+        slab.receiveShadow = false;
         this.floorGroup.add(slab);
 
         // Floorplan image plane on top
@@ -249,7 +238,7 @@ export class Viewer3DController {
         const plane = new THREE.Mesh(planeGeo, planeMat);
         plane.rotation.x = -Math.PI / 2;
         plane.position.y = 0.0;
-        plane.receiveShadow = true;
+        plane.receiveShadow = false;
         this.floorGroup.add(plane);
     }
 

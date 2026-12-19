@@ -41,6 +41,9 @@ export function resolveModelType(item) {
     if (/냉장고|김치|냉동고|fridge|refrigerator/.test(name)) return 'fridge';
     if (/옷장|장롱|붙박이|서랍장|행거|수납장|책장|신발장|wardrobe|closet|dresser/.test(name)) return 'wardrobe';
     if (/의자|체어|스툴|chair|stool/.test(name)) return 'chair';
+    if (/피아노|건반|오르간|piano|organ/.test(name)) return 'piano';
+    if (/런닝|러닝|트레드밀|워킹패드|treadmill|running/.test(name)) return 'treadmill';
+    if (/자전거|싸이클|사이클|바이크|스피닝|bike|cycle|spinning/.test(name)) return 'exercise_bike';
     return 'box';
 }
 

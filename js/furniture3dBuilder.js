@@ -122,8 +122,8 @@ function makePhotoMat(texture, isSelected) {
 function addPart(group, geo, mat, x, y, z, instanceId, selectableMeshes) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     mesh.userData = { instanceId };
     group.add(mesh);
     selectableMeshes.push(mesh);
@@ -174,6 +174,15 @@ export function buildFurniture3DMesh(item, { wM, dM, hM, texture, extractedColor
             break;
         case 'chair':
             buildChair(group, wM, dM, hM, p, photoMat, id, selectableMeshes);
+            break;
+        case 'piano':
+            buildPiano(group, wM, dM, hM, p, photoMat, id, selectableMeshes);
+            break;
+        case 'treadmill':
+            buildTreadmill(group, wM, dM, hM, p, photoMat, id, selectableMeshes);
+            break;
+        case 'exercise_bike':
+            buildExerciseBike(group, wM, dM, hM, p, photoMat, id, selectableMeshes);
             break;
         default:
             buildBox(group, wM, dM, hM, p, photoMat, id, selectableMeshes, isSelected);
@@ -544,7 +553,173 @@ function buildChair(group, w, d, h, p, photoMat, id, sel) {
 }
 
 // ============================================================================
-// 11. Default Architectural Box (with matched sides & photo on top/front/back)
+// 11. Piano — Upright/digital piano body + keybed + white/black keys + music rest + pedals
+// ============================================================================
+function buildPiano(group, w, d, h, p, photoMat, id, sel) {
+    const bodyD = d * 0.56;
+    const keybedY = Math.min(0.74, h * 0.62);
+    const keybedT = Math.min(0.08, h * 0.08);
+    const keybedD = d - bodyD;
+
+    const pianoBodyMat = p.bodyMat;
+    const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        roughness: 0.3,
+        metalness: 0.8,
+        emissive: p.emissive,
+    });
+
+    // Main vertical back cabinet (photo mapped on front upper panel if uploaded)
+    const upperMats = photoMat
+        ? [pianoBodyMat, pianoBodyMat, pianoBodyMat, p.darkMat, photoMat, p.darkMat]
+        : pianoBodyMat;
+    addPart(group, new THREE.BoxGeometry(w, h, bodyD), upperMats, 0, h / 2, -d / 2 + bodyD / 2, id, sel);
+
+    // Top lid overhang
+    addPart(group, new THREE.BoxGeometry(w + 0.02, 0.03, bodyD + 0.04), p.darkMat, 0, h - 0.015, -d / 2 + bodyD / 2 + 0.01, id, sel);
+
+    // Protruding keybed shelf
+    const keyZ = -d / 2 + bodyD + keybedD / 2;
+    addPart(group, new THREE.BoxGeometry(w, keybedT, keybedD), pianoBodyMat, 0, keybedY, keyZ, id, sel);
+
+    // Left & right cheek blocks + front support legs
+    const cheekW = Math.min(0.06, w * 0.05);
+    addPart(group, new THREE.BoxGeometry(cheekW, keybedT * 1.4, keybedD), p.darkMat, -w / 2 + cheekW / 2, keybedY + keybedT * 0.25, keyZ, id, sel);
+    addPart(group, new THREE.BoxGeometry(cheekW, keybedT * 1.4, keybedD), p.darkMat, w / 2 - cheekW / 2, keybedY + keybedT * 0.25, keyZ, id, sel);
+    addPart(group, new THREE.BoxGeometry(cheekW * 0.85, keybedY, cheekW * 0.9), p.darkMat, -w / 2 + cheekW, keybedY / 2, d / 2 - cheekW, id, sel);
+    addPart(group, new THREE.BoxGeometry(cheekW * 0.85, keybedY, cheekW * 0.9), p.darkMat, w / 2 - cheekW, keybedY / 2, d / 2 - cheekW, id, sel);
+
+    // White piano keybed surface
+    const keysW = w - cheekW * 2.2;
+    const keysD = keybedD * 0.84;
+    const keysY = keybedY + keybedT / 2 + 0.014;
+    addPart(group, new THREE.BoxGeometry(keysW, 0.024, keysD), p.pillowMat, 0, keysY, keyZ + 0.01, id, sel);
+
+    // Black sharp/flat keys pattern across the keyboard
+    const totalWhiteSlots = Math.max(14, Math.min(35, Math.round(keysW / 0.032)));
+    const slotW = keysW / totalWhiteSlots;
+    const bkW = slotW * 0.56;
+    const bkD = keysD * 0.58;
+    for (let i = 0; i < totalWhiteSlots - 1; i++) {
+        const mod = i % 7;
+        if (mod === 2 || mod === 6) continue; // Piano octave black key gaps
+        const bx = -keysW / 2 + (i + 1) * slotW;
+        addPart(group, new THREE.BoxGeometry(bkW, 0.02, bkD), p.screenDarkMat, bx, keysY + 0.018, keyZ - keysD * 0.16, id, sel);
+    }
+
+    // Music rest ledge above keyboard
+    const restY = keybedY + keybedT + Math.min(0.14, (h - keybedY) * 0.32);
+    addPart(group, new THREE.BoxGeometry(w * 0.55, 0.02, 0.05), p.darkMat, 0, restY, -d / 2 + bodyD + 0.025, id, sel);
+
+    // 3 Brass foot pedals at bottom center
+    for (const px of [-0.07, 0, 0.07]) {
+        addPart(group, new THREE.BoxGeometry(0.024, 0.016, 0.09), brassMat, px, 0.04, -d / 2 + bodyD + 0.04, id, sel);
+    }
+}
+
+// ============================================================================
+// 12. Treadmill — Running belt deck + motor hood + twin upright columns + console
+// ============================================================================
+function buildTreadmill(group, w, d, h, p, photoMat, id, sel) {
+    const deckH = Math.min(0.13, h * 0.10);
+    const hoodD = Math.min(0.32, d * 0.22);
+    const hoodH = Math.min(0.20, h * 0.16);
+    const beltW = w * 0.72;
+    const railW = (w - beltW) / 2;
+
+    // Base frame & running deck
+    addPart(group, new THREE.BoxGeometry(w, deckH * 0.65, d), p.darkMat, 0, deckH * 0.35, 0, id, sel);
+    // Dark running belt surface
+    addPart(group, new THREE.BoxGeometry(beltW, 0.025, d - hoodD * 0.6), p.screenDarkMat, 0, deckH * 0.75, hoodD * 0.25, id, sel);
+    // Left & right metallic side foot rails
+    addPart(group, new THREE.BoxGeometry(railW * 0.85, 0.03, d - hoodD * 0.6), p.metalMat, -w / 2 + railW / 2, deckH * 0.75, hoodD * 0.25, id, sel);
+    addPart(group, new THREE.BoxGeometry(railW * 0.85, 0.03, d - hoodD * 0.6), p.metalMat, w / 2 - railW / 2, deckH * 0.75, hoodD * 0.25, id, sel);
+
+    // Front motor hood (-Z is front of treadmill so runner faces -Z, or +Z? Let's place console at -Z rear? Actually +Z is front in 2D, so place console at +Z!)
+    const consoleZ = d / 2 - hoodD * 0.55;
+    addPart(group, new THREE.BoxGeometry(w * 0.96, hoodH, hoodD), p.bodyMat, 0, hoodH / 2 + 0.02, consoleZ, id, sel);
+
+    // Twin upright support posts rising to console height
+    const postH = Math.max(0.4, h - deckH - 0.12);
+    const postX = w / 2 - Math.max(0.05, railW * 0.55);
+    const postGeo = new THREE.BoxGeometry(0.055, postH, 0.065);
+    for (const sx of [-postX, postX]) {
+        const post = addPart(group, postGeo, p.darkMat, sx, deckH + postH / 2, consoleZ - 0.02, id, sel);
+        post.rotation.x = -0.14;
+    }
+
+    // Side safety handrails extending toward runner
+    const gripD = Math.min(0.48, d * 0.28);
+    const gripY = deckH + postH * 0.78;
+    for (const sx of [-postX, postX]) {
+        addPart(group, new THREE.BoxGeometry(0.04, 0.04, gripD), p.screenDarkMat, sx, gripY, consoleZ - gripD / 2, id, sel);
+    }
+
+    // Top control console & display screen
+    const consW = w * 0.94;
+    const consH = Math.min(0.24, h * 0.18);
+    const consD = Math.min(0.26, d * 0.16);
+    const consMats = photoMat
+        ? [p.darkMat, p.darkMat, photoMat, p.darkMat, p.bodyMat, photoMat]
+        : [p.darkMat, p.darkMat, p.screenDarkMat, p.darkMat, p.bodyMat, p.screenDarkMat];
+    const consoleMesh = addPart(group, new THREE.BoxGeometry(consW, consH, consD), consMats, 0, h - consH / 2, consoleZ - 0.06, id, sel);
+    consoleMesh.rotation.x = 0.42;
+
+    // Cross handlebar beneath console
+    addPart(group, new THREE.CylinderGeometry(0.018, 0.018, w * 0.86, 10), p.metalMat, 0, gripY, consoleZ - 0.12, id, sel).rotation.z = Math.PI / 2;
+}
+
+// ============================================================================
+// 13. Exercise Bike — Stabilizer bars + flywheel housing + seat + handlebars + console
+// ============================================================================
+function buildExerciseBike(group, w, d, h, p, photoMat, id, sel) {
+    const barH = 0.05;
+    // Front (+Z) & Rear (-Z) wide floor stabilizer tubes
+    addPart(group, new THREE.CylinderGeometry(barH / 2, barH / 2, w, 12), p.screenDarkMat, 0, barH / 2, d / 2 - 0.08, id, sel).rotation.z = Math.PI / 2;
+    addPart(group, new THREE.CylinderGeometry(barH / 2, barH / 2, w, 12), p.screenDarkMat, 0, barH / 2, -d / 2 + 0.08, id, sel).rotation.z = Math.PI / 2;
+
+    // Central spine connecting front and rear bases
+    addPart(group, new THREE.BoxGeometry(0.08, 0.06, d * 0.84), p.darkMat, 0, barH, 0, id, sel);
+
+    // Flywheel & crank shroud housing (sculpted cylinder + central body)
+    const wheelR = Math.min(0.24, h * 0.22, d * 0.25);
+    const bodyW = Math.min(0.24, w * 0.44);
+    const fly = addPart(group, new THREE.CylinderGeometry(wheelR, wheelR, bodyW, 20), p.bodyMat, 0, barH + wheelR + 0.04, d * 0.12, id, sel);
+    fly.rotation.z = Math.PI / 2;
+
+    // Side crank pedals
+    addPart(group, new THREE.BoxGeometry(0.08, 0.025, 0.11), p.metalMat, -bodyW / 2 - 0.05, barH + wheelR * 0.65, 0, id, sel);
+    addPart(group, new THREE.BoxGeometry(0.08, 0.025, 0.11), p.metalMat, bodyW / 2 + 0.05, barH + wheelR * 1.15, 0, id, sel);
+
+    // Rear seat post + ergonomic saddle (-Z)
+    const seatH = h * 0.68;
+    const seatPost = addPart(group, new THREE.BoxGeometry(0.05, seatH * 0.72, 0.06), p.metalMat, 0, seatH * 0.48, -d * 0.24, id, sel);
+    seatPost.rotation.x = -0.22;
+    addPart(group, new THREE.BoxGeometry(Math.min(0.22, w * 0.42), 0.06, Math.min(0.26, d * 0.24)), p.screenDarkMat, 0, seatH, -d * 0.28, id, sel);
+
+    // Front handlebar stem (+Z)
+    const stemH = h * 0.76;
+    const stem = addPart(group, new THREE.BoxGeometry(0.055, stemH * 0.75, 0.065), p.darkMat, 0, stemH * 0.52, d * 0.26, id, sel);
+    stem.rotation.x = 0.22;
+
+    // Curved / wide handlebars
+    const handleY = h * 0.86;
+    const handleW = Math.min(w * 0.88, 0.52);
+    addPart(group, new THREE.CylinderGeometry(0.018, 0.018, handleW, 10), p.screenDarkMat, 0, handleY, d * 0.30, id, sel).rotation.z = Math.PI / 2;
+    for (const sx of [-handleW / 2, handleW / 2]) {
+        addPart(group, new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), p.screenDarkMat, sx, handleY + 0.04, d * 0.24, id, sel).rotation.x = 0.7;
+    }
+
+    // Top compact display console
+    const consMats = photoMat
+        ? [p.darkMat, p.darkMat, photoMat, p.darkMat, p.darkMat, photoMat]
+        : p.screenDarkMat;
+    const monitor = addPart(group, new THREE.BoxGeometry(Math.min(0.24, w * 0.46), 0.15, 0.04), consMats, 0, h - 0.08, d * 0.30, id, sel);
+    monitor.rotation.x = -0.45;
+}
+
+// ============================================================================
+// 14. Default Architectural Box (with matched sides & photo on top/front/back)
 // ============================================================================
 function buildBox(group, w, d, h, p, photoMat, id, sel, isSelected) {
     const geo = new THREE.BoxGeometry(w, h, d);
