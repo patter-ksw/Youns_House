@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Youns House — 2D/3D 가구 배치 스튜디오</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- Supabase JS Client v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Three.js Import Map (ES Modules, zero build step) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="app" class="app-shell">
+        <!-- Top Header Toolbar -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand">
+                    <div class="brand-icon" aria-hidden="true">🏠</div>
+                    <div class="brand-text">
+                        <h1>Youns House</h1>
+                        <span class="brand-sub">2D / 3D 가구 배치</span>
+                    </div>
+                </div>
+
+                <div class="divider-v"></div>
+
+                <!-- Floorplan Selector & Upload -->
+                <div class="floorplan-controls">
+                    <select id="floorplan-select" class="select-compact" title="도면 선택">
+                        <option value="">도면을 업로드하세요</option>
+                    </select>
+                    <button id="btn-upload-floorplan" class="btn btn-secondary btn-sm" title="PC에서 도면 이미지 업로드">
+                        <span>📁</span> 도면 업로드
+                    </button>
+                    <input type="file" id="floorplan-file-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                    <button id="btn-delete-floorplan" class="btn btn-icon-sm btn-ghost-danger" title="현재 도면 삭제" style="display:none;">🗑️</button>
+                </div>
+            </div>
+
+            <!-- Center Mode Switcher (2D / 3D) -->
+            <div class="topbar-center">
+                <div class="mode-switch" role="tablist" aria-label="보기 모드 전환">
+                    <button id="btn-mode-2d" class="mode-btn active" role="tab" aria-selected="true">
+                        <span>📐</span> 2D 도면
+                    </button>
+                    <button id="btn-mode-3d" class="mode-btn" role="tab" aria-selected="false">
+                        <span>🧊</span> 3D 입체
+                    </button>
+                </div>
+
+                <div id="tools-2d" class="tool-group">
+                    <button id="tool-select" class="tool-btn active" title="선택 및 이동 (V)">
+                        <span>🖱️</span> 선택
+                    </button>
+                    <button id="tool-calibrate" class="tool-btn" title="두 점을 찍어 실제 cm 축척 설정 (C)">
+                        <span>📏</span> 축척 설정
+                    </button>
+                    <button id="tool-room" class="tool-btn" title="드래그하여 공간 영역 지정 (Z)">
+                        <span>🗺️</span> 공간 지정
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Actions: Save, History, Auth -->
+            <div class="topbar-right">
+                <div class="layout-actions">
+                    <span id="current-layout-badge" class="layout-badge" title="현재 작업 중인 배치 시안">새 배치</span>
+                    <button id="btn-save-layout" class="btn btn-primary btn-sm" title="현재 배치 기록 저장 (Ctrl+S)">
+                        <span>💾</span> 저장
+                        <span id="unsaved-dot" class="unsaved-dot" style="display:none;"></span>
+                    </button>
+                    <button id="btn-history-modal" class="btn btn-secondary btn-sm" title="저장된 배치 기록 조회">
+                        <span>🗂️</span> 기록 조회
+                    </button>
+                </div>
+
+                <div class="divider-v"></div>
+
+                <div class="auth-bar">
+                    <button id="btn-open-auth" class="btn btn-accent-outline btn-sm">로그인 / 회원가입</button>
+                    <div id="user-pill" class="user-pill" style="display:none;">
+                        <span class="user-avatar">👤</span>
+                        <span id="user-display-name" class="user-name"></span>
+                        <button id="btn-logout" class="btn-link-muted" title="로그아웃">로그아웃</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Schema / Sync Notice Banner (shown only if yh_* tables not yet created in Supabase) -->
+        <div id="schema-banner" class="schema-banner" style="display:none;">
+            <div class="schema-banner-text">
+                <strong>⚠️ Supabase 초기 테이블 설정 필요:</strong>
+                <span id="schema-banner-msg">현재 브라우저 임시 저장 모드로 동작 중입니다. Supabase SQL Editor에서 <code>schema.sql</code>을 실행하면 클라우드에 자동 저장됩니다.</span>
+            </div>
+            <div class="schema-banner-actions">
+                <button id="btn-copy-schema" class="btn btn-sm btn-secondary">📋 schema.sql 복사</button>
+                <button id="btn-retry-db" class="btn btn-sm btn-primary">🔄 다시 연결</button>
+                <button id="btn-dismiss-banner" class="btn-icon-close" title="닫기">&times;</button>
+            </div>
+        </div>
+
+        <!-- Main 3-Column Studio Workspace -->
+        <div class="workspace">
+            <!-- LEFT SIDEBAR: Furniture Catalog (Scrollable + Drag & Drop) -->
+            <aside class="sidebar-left">
+                <div class="panel-header">
+                    <div>
+                        <h2>가구 목록</h2>
+                        <span class="panel-sub">드래그해서 도면에 배치 (cm)</span>
+                    </div>
+                    <button id="btn-add-furniture" class="btn btn-primary btn-xs">+ 가구 등록</button>
+                </div>
+
+                <div class="catalog-controls">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="furniture-search" placeholder="가구 이름 검색..." autocomplete="off">
+                    </div>
+                    <div id="category-chips" class="category-chips">
+                        <button class="chip active" data-cat="전체">전체</button>
+                        <button class="chip" data-cat="주방">주방</button>
+                        <button class="chip" data-cat="거실">거실</button>
+                        <button class="chip" data-cat="침실">침실</button>
+                        <button class="chip" data-cat="서재">서재</button>
+                        <button class="chip" data-cat="수납">수납</button>
+                        <button class="chip" data-cat="기타">기타</button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Furniture List -->
+                <div id="furniture-list" class="furniture-list">
+                    <!-- Rendered dynamically -->
+                </div>
+
+                <div class="sidebar-footer">
+                    <button id="btn-seed-furniture" class="btn btn-ghost btn-xs btn-block" title="냉장고, 식탁, 소파, 침대 등 기본 가구 예시 추가">
+                        ✨ 기본 가구 예시 추가하기
+                    </button>
+                </div>
+            </aside>
+
+            <!-- CENTER CANVAS AREA: 2D Floorplan & 3D Viewer -->
+            <main class="canvas-stage">
+                <!-- Interactive Mode Guide Banner (Scale Calibration / Room Drawing) -->
+                <div id="tool-guide-banner" class="tool-guide-banner" style="display:none;">
+                    <span id="tool-guide-text"></span>
+                    <button id="btn-cancel-tool" class="btn btn-xs btn-secondary">취소 (ESC)</button>
+                </div>
+
+                <!-- Empty State (No Floorplan Uploaded Yet) -->
+                <div id="canvas-empty-state" class="canvas-empty-state">
+                    <div class="empty-card">
+                        <div class="empty-icon">📐</div>
+                        <h3>도면 이미지를 업로드해 시작해 보세요</h3>
+                        <p>PC에 있는 평면도 그림 파일(PNG, JPG, WEBP)을 올리거나<br>여기로 파일을 끌어다 놓으면 2D · 3D 가구 배치를 바로 시작할 수 있습니다.</p>
+                        <div class="empty-actions">
+                            <button id="btn-empty-upload" class="btn btn-primary">📁 도면 파일 선택</button>
+                            <button id="btn-load-sample-floorplan" class="btn btn-secondary">✨ 샘플 아파트 도면으로 체험</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2D Canvas Layer -->
+                <div id="viewport-2d" class="viewport-layer">
+                    <canvas id="floorplan-canvas"></canvas>
+
+                    <!-- Floating Top-Left Scale Status Pill -->
+                    <div id="scale-status-pill" class="floating-pill top-left" style="display:none;">
+                        <span id="scale-status-dot" class="status-dot warn"></span>
+                        <span id="scale-status-text">축척 미설정</span>
+                        <button id="btn-quick-calibrate" class="pill-action">비율 맞추기</button>
+                    </div>
+
+                    <!-- Floating Bottom-Left View Controls -->
+                    <div class="floating-controls bottom-left">
+                        <button id="btn-zoom-in" class="ctrl-btn" title="확대">+</button>
+                        <span id="zoom-readout" class="zoom-readout">100%</span>
+                        <button id="btn-zoom-out" class="ctrl-btn" title="축소">−</button>
+                        <button id="btn-zoom-fit" class="ctrl-btn" title="화면에 맞추기">⛶</button>
+                        <div class="ctrl-sep"></div>
+                        <label class="toggle-mini" title="5cm 단위로 자석처럼 정렬">
+                            <input type="checkbox" id="chk-snap" checked>
+                            <span>5cm 스냅</span>
+                        </label>
+                        <label class="toggle-mini" title="도면 위 공간 영역 표시">
+                            <input type="checkbox" id="chk-show-rooms" checked>
+                            <span>공간 표시</span>
+                        </label>
+                        <button id="btn-undo" class="ctrl-btn" title="되돌리기 (Ctrl+Z)">↩</button>
+                    </div>
+
+                    <!-- Floating Selected Furniture Quick Bar -->
+                    <div id="selection-toolbar" class="selection-toolbar" style="display:none;">
+                        <span id="sel-toolbar-name" class="sel-name">가구</span>
+                        <span id="sel-toolbar-dims" class="sel-dims">0×0×0 cm</span>
+                        <div class="ctrl-sep"></div>
+                        <button id="btn-rot-ccw90" class="ctrl-btn" title="왼쪽 90° 회전 (Shift+R)">↺ 90°</button>
+                        <button id="btn-rot-cw90" class="ctrl-btn" title="오른쪽 90° 회전 (R)">↻ 90°</button>
+                        <button id="btn-rot-cw15" class="ctrl-btn" title="15° 미세 회전">+15°</button>
+                        <button id="btn-dup-item" class="ctrl-btn" title="선택 가구 복제">⧉ 복제</button>
+                        <button id="btn-del-item" class="ctrl-btn danger" title="배치에서 제거 (Delete)">🗑️ 삭제</button>
+                    </div>
+                </div>
+
+                <!-- 3D Viewer Layer -->
+                <div id="viewport-3d" class="viewport-layer" style="display:none;">
+                    <div id="three-container" class="three-container"></div>
+
+                    <!-- Floating 3D Camera Controls -->
+                    <div class="floating-controls bottom-left">
+                        <button id="btn-3d-iso" class="ctrl-btn" title="입체 기본 시점">🧊 입체</button>
+                        <button id="btn-3d-top" class="ctrl-btn" title="위에서 내려다보기">⬇️ 탑뷰</button>
+                        <button id="btn-3d-low" class="ctrl-btn" title="실내 눈높이 시점">👁️ 눈높이</button>
+                        <button id="btn-3d-reset" class="ctrl-btn" title="카메라 초기화">⛶ 전체</button>
+                        <div class="ctrl-sep"></div>
+                        <label class="toggle-mini">
+                            <input type="checkbox" id="chk-3d-labels" checked>
+                            <span>이름표</span>
+                        </label>
+                        <label class="toggle-mini">
+                            <input type="checkbox" id="chk-3d-rooms" checked>
+                            <span>공간 표시</span>
+                        </label>
+                    </div>
+
+                    <div class="floating-pill top-left">
+                        <span>🖱️ 좌클릭 드래그: 회전 · 우클릭 드래그: 이동 · 휠: 확대/축소</span>
+                    </div>
+                </div>
+            </main>
+
+            <!-- RIGHT SIDEBAR: Room Detail Viewer & Inspector -->
+            <aside class="sidebar-right">
+                <!-- Section 1: Rooms Selector -->
+                <div class="right-section rooms-section">
+                    <div class="panel-header compact">
+                        <div>
+                            <h2>공간 목록</h2>
+                            <span class="panel-sub">공간을 클릭하면 아래에 자세히 보입니다</span>
+                        </div>
+                        <button id="btn-add-room-shortcut" class="btn btn-secondary btn-xs">+ 공간 지정</button>
+                    </div>
+                    <div id="rooms-chip-list" class="rooms-chip-list">
+                        <!-- Dynamic room pills -->
+                    </div>
+                </div>
+
+                <!-- Section 2: Selected Room Zoomed Detail View -->
+                <div class="right-section room-detail-section">
+                    <div id="room-detail-empty" class="room-detail-empty">
+                        <div class="mini-empty-icon">🔍</div>
+                        <p><strong>선택된 공간이 없습니다</strong></p>
+                        <span>상단의 <b>공간 지정</b>으로 거실·주방·안방 등을 그린 뒤,<br>공간을 클릭하면 이곳에 확대되어 자세히 표시됩니다.</span>
+                    </div>
+
+                    <div id="room-detail-content" class="room-detail-content" style="display:none;">
+                        <div class="room-detail-header">
+                            <div class="room-title-row">
+                                <span id="detail-room-dot" class="room-color-dot"></span>
+                                <h3 id="detail-room-name">거실</h3>
+                                <span id="detail-room-size" class="room-size-badge">0 × 0 cm</span>
+                            </div>
+                            <div class="room-detail-actions">
+                                <button id="btn-room-focus-3d" class="btn btn-xs btn-secondary" title="3D 화면에서 이 공간으로 확대">🧊 3D 보기</button>
+                                <button id="btn-room-rename" class="btn btn-icon-xs" title="공간 이름/색상 수정">✏️</button>
+                                <button id="btn-room-delete" class="btn btn-icon-xs danger" title="공간 삭제">🗑️</button>
+                            </div>
+                        </div>
+
+                        <div class="room-metrics-bar">
+                            <span id="detail-room-area">면적: 0 ㎡ (0 평)</span>
+                            <span id="detail-room-count">가구 0개</span>
+                        </div>
+
+                        <!-- Dedicated Interactive Zoomed 2D Room Detail Canvas -->
+                        <div class="room-canvas-wrap">
+                            <canvas id="room-detail-canvas"></canvas>
+                            <div class="room-canvas-hint">이 확대 화면에서도 가구를 직접 이동·회전할 수 있어요</div>
+                        </div>
+
+                        <!-- Clearance info when a furniture inside the room is selected -->
+                        <div id="room-clearance-box" class="clearance-box" style="display:none;">
+                            <div class="clearance-title">선택 가구 ↔ 공간 경계 여유 거리 (cm)</div>
+                            <div class="clearance-grid">
+                                <div><span>위</span><strong id="clr-top">0 cm</strong></div>
+                                <div><span>아래</span><strong id="clr-bottom">0 cm</strong></div>
+                                <div><span>왼쪽</span><strong id="clr-left">0 cm</strong></div>
+                                <div><span>오른쪽</span><strong id="clr-right">0 cm</strong></div>
+                            </div>
+                        </div>
+
+                        <!-- Furniture List Inside Selected Room -->
+                        <div class="room-furniture-wrap">
+                            <div class="sub-label">이 공간에 배치된 가구</div>
+                            <div id="room-furniture-list" class="room-furniture-list"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Selected Placed Furniture Inspector -->
+                <div id="inspector-section" class="right-section inspector-section" style="display:none;">
+                    <div class="panel-header compact">
+                        <h2>선택 가구 속성</h2>
+                        <button id="btn-inspector-close" class="btn-icon-close" title="선택 해제">&times;</button>
+                    </div>
+                    <div class="inspector-body">
+                        <div class="inspector-title-row">
+                            <span id="insp-color-dot" class="room-color-dot"></span>
+                            <strong id="insp-name">가구 이름</strong>
+                            <span id="insp-dims" class="insp-dims">0 × 0 × 0 cm</span>
+                        </div>
+                        <div class="inspector-grid">
+                            <label class="field-mini">
+                                <span>X 위치 (cm)</span>
+                                <input type="number" id="insp-x" step="1">
+                            </label>
+                            <label class="field-mini">
+                                <span>Y 위치 (cm)</span>
+                                <input type="number" id="insp-y" step="1">
+                            </label>
+                            <label class="field-mini">
+                                <span>회전 각도 (°)</span>
+                                <input type="number" id="insp-rot" step="15" min="0" max="359">
+                            </label>
+                            <label class="field-mini">
+                                <span>메모</span>
+                                <input type="text" id="insp-note" placeholder="예: 문 열림 방향">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- Auth Modal (Youns_PG tr_users compatible) -->
+    <div id="auth-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3>Youns 로그인 / 회원가입</h3>
+                <button class="modal-close" data-close-modal="auth-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="auth-notice">기존 <strong>Youns PG</strong>와 동일한 아이디와 비밀번호로 로그인할 수 있습니다.</p>
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" data-auth-tab="login">로그인</button>
+                    <button type="button" class="auth-tab" data-auth-tab="signup">회원가입</button>
+                </div>
+
+                <form id="auth-form">
+                    <div class="form-group">
+                        <label for="auth-username">아이디</label>
+                        <div class="input-with-btn">
+                            <input type="text" id="auth-username" class="form-control" placeholder="아이디 입력" required autocomplete="username">
+                            <button type="button" id="btn-check-username" class="btn btn-check-pending" style="display:none;">중복확인</button>
+                        </div>
+                    </div>
+
+                    <div id="auth-nickname-group" class="form-group" style="display:none;">
+                        <label for="auth-nickname">닉네임</label>
+                        <div class="input-with-btn">
+                            <input type="text" id="auth-nickname" class="form-control" placeholder="닉네임 입력" autocomplete="nickname">
+                            <button type="button" id="btn-check-nickname" class="btn btn-check-pending" style="display:none;">중복확인</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="auth-password">비밀번호</label>
+                        <input type="password" id="auth-password" class="form-control" placeholder="비밀번호 입력" required autocomplete="current-password">
+                    </div>
+
+                    <div id="auth-error-msg" class="form-error" style="display:none;"></div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-modal="auth-modal">둘러보기</button>
+                        <button type="submit" id="btn-auth-submit" class="btn btn-primary">로그인</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Furniture Registration / Edit Modal -->
+    <div id="furniture-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="furniture-modal-title">가구 등록</h3>
+                <button class="modal-close" data-close-modal="furniture-modal">&times;</button>
+            </div>
+            <form id="furniture-form" class="modal-body">
+                <input type="hidden" id="furn-id">
+                <div class="form-group">
+                    <label for="furn-name">가구 이름 *</label>
+                    <input type="text" id="furn-name" class="form-control" placeholder="예: 양문형 냉장고, 4인 식탁, 책상" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="furn-category">카테고리</label>
+                    <select id="furn-category" class="form-control">
+                        <option value="주방">주방</option>
+                        <option value="거실">거실</option>
+                        <option value="침실">침실</option>
+                        <option value="서재">서재</option>
+                        <option value="수납">수납</option>
+                        <option value="기타" selected>기타</option>
+                    </select>
+                </div>
+
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label for="furn-width">가로 (cm) *</label>
+                        <input type="number" id="furn-width" class="form-control" min="1" max="2000" step="0.5" placeholder="90" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="furn-depth">세로/폭 (cm) *</label>
+                        <input type="number" id="furn-depth" class="form-control" min="1" max="2000" step="0.5" placeholder="70" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="furn-height">높이 (cm) *</label>
+                        <input type="number" id="furn-height" class="form-control" min="1" max="500" step="0.5" placeholder="180" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>표시 색상</label>
+                    <div class="color-picker-row">
+                        <div id="furn-color-swatches" class="color-swatches"></div>
+                        <input type="color" id="furn-color" value="#7c4dff" class="color-input-native" title="사용자 지정 색상">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="furn-memo">메모 (선택)</label>
+                    <input type="text" id="furn-memo" class="form-control" placeholder="모델명이나 참고 사항">
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="furniture-modal">취소</button>
+                    <button type="submit" class="btn btn-primary">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Scale Calibration Modal -->
+    <div id="calibrate-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3>도면 실제 크기(축척) 설정</h3>
+                <button class="modal-close" data-close-modal="calibrate-modal">&times;</button>
+            </div>
+            <form id="calibrate-form" class="modal-body">
+                <p class="modal-desc">
+                    선택한 두 지점 사이의 도면 길이는 <strong id="cal-px-readout">0 px</strong> 입니다.<br>
+                    실제 길이를 <strong>cm 단위</strong>로 입력해 주세요.
+                </p>
+                <div class="form-group">
+                    <label for="cal-real-cm">실제 길이 (cm) *</label>
+                    <input type="number" id="cal-real-cm" class="form-control" min="1" max="50000" step="1" placeholder="예: 360" required>
+                </div>
+                <div class="preset-chips">
+                    <button type="button" class="chip-mini" data-cal-cm="90">방문 폭 90cm</button>
+                    <button type="button" class="chip-mini" data-cal-cm="100">1m (100cm)</button>
+                    <button type="button" class="chip-mini" data-cal-cm="300">3m (300cm)</button>
+                    <button type="button" class="chip-mini" data-cal-cm="400">4m (400cm)</button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="calibrate-modal">취소</button>
+                    <button type="submit" class="btn btn-primary">비율 적용</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Room Name / Edit Modal -->
+    <div id="room-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="room-modal-title">공간 이름 설정</h3>
+                <button class="modal-close" data-close-modal="room-modal">&times;</button>
+            </div>
+            <form id="room-form" class="modal-body">
+                <input type="hidden" id="room-edit-id">
+                <div class="form-group">
+                    <label for="room-name-input">공간 이름 *</label>
+                    <input type="text" id="room-name-input" class="form-control" placeholder="예: 거실, 주방, 안방, 서재" required>
+                </div>
+                <div class="preset-chips">
+                    <button type="button" class="chip-mini" data-room-preset="거실">거실</button>
+                    <button type="button" class="chip-mini" data-room-preset="주방">주방</button>
+                    <button type="button" class="chip-mini" data-room-preset="안방">안방</button>
+                    <button type="button" class="chip-mini" data-room-preset="작은방">작은방</button>
+                    <button type="button" class="chip-mini" data-room-preset="서재">서재</button>
+                    <button type="button" class="chip-mini" data-room-preset="드레스룸">드레스룸</button>
+                    <button type="button" class="chip-mini" data-room-preset="베란다">베란다</button>
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label>공간 영역 색상</label>
+                    <div class="color-picker-row">
+                        <div id="room-color-swatches" class="color-swatches"></div>
+                        <input type="color" id="room-color-input" value="#7c4dff" class="color-input-native">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="room-modal">취소</button>
+                    <button type="submit" class="btn btn-primary">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Floorplan Upload Name Modal -->
+    <div id="floorplan-name-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3>도면 등록</h3>
+                <button class="modal-close" data-close-modal="floorplan-name-modal">&times;</button>
+            </div>
+            <form id="floorplan-name-form" class="modal-body">
+                <div class="upload-preview-wrap">
+                    <img id="upload-preview-img" alt="도면 미리보기">
+                    <div id="upload-preview-meta" class="upload-preview-meta"></div>
+                </div>
+                <div class="form-group">
+                    <label for="floorplan-name-input">도면 이름 *</label>
+                    <input type="text" id="floorplan-name-input" class="form-control" placeholder="예: 우리집 34평 평면도" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="floorplan-name-modal">취소</button>
+                    <button type="submit" id="btn-confirm-upload" class="btn btn-primary">도면 올리기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Save Layout Modal -->
+    <div id="save-layout-modal" class="modal-overlay">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3>배치 기록 저장</h3>
+                <button class="modal-close" data-close-modal="save-layout-modal">&times;</button>
+            </div>
+            <form id="save-layout-form" class="modal-body">
+                <div class="form-group">
+                    <label for="layout-name-input">배치 시안 이름 *</label>
+                    <input type="text" id="layout-name-input" class="form-control" placeholder="예: 거실 소파 창가 배치 1안" required>
+                </div>
+                <div class="form-group">
+                    <label for="layout-desc-input">메모 (선택)</label>
+                    <textarea id="layout-desc-input" class="form-control" rows="2" placeholder="이번 배치의 특징이나 참고 사항을 적어두세요"></textarea>
+                </div>
+                <div id="save-mode-options" class="save-mode-options" style="display:none;">
+                    <label class="radio-option">
+                        <input type="radio" name="save-mode" value="overwrite" checked>
+                        <span>현재 기록(<strong id="overwrite-target-name"></strong>)에 덮어쓰기</span>
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="save-mode" value="new">
+                        <span>새로운 배치 기록으로 추가 저장</span>
+                    </label>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="save-layout-modal">취소</button>
+                    <button type="submit" class="btn btn-primary">💾 저장하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Layout History Modal -->
+    <div id="history-modal" class="modal-overlay">
+        <div class="modal modal-lg">
+            <div class="modal-header">
+                <h3>저장된 배치 기록 조회</h3>
+                <button class="modal-close" data-close-modal="history-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="history-toolbar">
+                    <span id="history-count-label" class="panel-sub">총 0개의 기록</span>
+                    <label class="toggle-mini">
+                        <input type="checkbox" id="chk-history-all-floorplans">
+                        <span>모든 도면 기록 보기</span>
+                    </label>
+                </div>
+                <div id="history-list" class="history-list">
+                    <!-- Dynamic history cards -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
