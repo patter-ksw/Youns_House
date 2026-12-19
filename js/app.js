@@ -42,6 +42,7 @@ import {
     isItemInRoom,
     getItemsInRoom,
     getRoomMetrics,
+    findSupportingItemBelow,
     generateInstanceId,
     generateSampleFloorplanDataURL,
 } from './state.js';
@@ -496,7 +497,7 @@ function renderFurnitureCatalog() {
                     <span class="furn-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
                     <span class="furn-cat-tag">${escapeHtml(f.category || '기타')}</span>
                 </div>
-                <div class="furn-dims">${f.width_cm} × ${f.depth_cm} × ${f.height_cm} cm</div>
+                <div class="furn-dims">${f.width_cm} × ${f.depth_cm} × ${f.height_cm} cm${Number(f.elevation_cm || 0) > 0 ? ` · ↑${f.elevation_cm}cm` : ''}</div>
             </div>
             <div class="furn-card-actions">
                 <button type="button" class="furn-mini-btn place" data-action="place" title="도면에 바로 추가">+</button>
@@ -590,6 +591,7 @@ function placeFurnitureQuick(furn) {
         width_cm: Number(furn.width_cm),
         depth_cm: Number(furn.depth_cm),
         height_cm: Number(furn.height_cm),
+        elevation_cm: Math.max(0, Number(furn.elevation_cm || 0)),
         color: furn.color || '#7c4dff',
         image_url: furn.image_url || '',
         x_px: snapPx(targetX),
@@ -662,6 +664,8 @@ function openFurnitureModal(furn = null) {
     document.getElementById('furn-width').value = furn ? furn.width_cm : '';
     document.getElementById('furn-depth').value = furn ? furn.depth_cm : '';
     document.getElementById('furn-height').value = furn ? furn.height_cm : '';
+    const elevInput = document.getElementById('furn-elevation');
+    if (elevInput) elevInput.value = furn ? Number(furn.elevation_cm || 0) : 0;
     document.getElementById('furn-memo').value = furn ? (furn.memo || '') : '';
     setColorInput('furn-color', 'furn-color-swatches', furn ? furn.color : FURNITURE_COLORS[0]);
 
@@ -696,6 +700,7 @@ async function handleFurnitureSubmit(e) {
         width_cm: parseFloat(document.getElementById('furn-width').value),
         depth_cm: parseFloat(document.getElementById('furn-depth').value),
         height_cm: parseFloat(document.getElementById('furn-height').value),
+        elevation_cm: Math.max(0, parseFloat(document.getElementById('furn-elevation')?.value) || 0),
         color: document.getElementById('furn-color').value,
         memo: document.getElementById('furn-memo').value.trim(),
     };
@@ -731,6 +736,7 @@ async function handleFurnitureSubmit(e) {
                     placed.width_cm = payload.width_cm;
                     placed.depth_cm = payload.depth_cm;
                     placed.height_cm = payload.height_cm;
+                    placed.elevation_cm = payload.elevation_cm;
                     placed.color = payload.color;
                     placed.image_url = finalImageUrl || '';
                     syncedAny = true;
@@ -962,7 +968,7 @@ function renderRoomsPanel() {
                     <span class="room-color-dot" style="background:${escapeHtml(it.color || '#7c4dff')};"></span>
                     <span class="name">${escapeHtml(it.name)}</span>
                 </div>
-                <span class="room-furn-dims">${it.width_cm}×${it.depth_cm}×${it.height_cm}cm</span>
+                <span class="room-furn-dims">${it.width_cm}×${it.depth_cm}×${it.height_cm}cm${Number(it.elevation_cm || 0) > 0 ? ` ↑${Math.round(it.elevation_cm)}` : ''}</span>
             </div>
         `).join('');
 
@@ -1018,13 +1024,27 @@ function updateRoomClearanceAndInspector() {
     const activeEl = document.activeElement;
     const xEl = document.getElementById('insp-x');
     const yEl = document.getElementById('insp-y');
+    const eEl = document.getElementById('insp-elev');
     const rEl = document.getElementById('insp-rot');
     const nEl = document.getElementById('insp-note');
 
     if (activeEl !== xEl) xEl.value = Math.round(pxToCm(selected.x_px));
     if (activeEl !== yEl) yEl.value = Math.round(pxToCm(selected.y_px));
+    if (eEl && activeEl !== eEl) eEl.value = Math.round(Number(selected.elevation_cm || 0) * 10) / 10;
     if (activeEl !== rEl) rEl.value = ((selected.rotation_deg % 360) + 360) % 360;
     if (activeEl !== nEl) nEl.value = selected.note || '';
+
+    // Show one-click stack button if another furniture lies underneath this item
+    const support = findSupportingItemBelow(selected);
+    const stackBtn = document.getElementById('btn-stack-on-below');
+    if (stackBtn) {
+        if (support && Math.abs(Number(selected.elevation_cm || 0) - support.topCm) > 0.5) {
+            stackBtn.style.display = 'inline-flex';
+            stackBtn.textContent = `⬆️ '${support.item.name}' 위 (${support.topCm}cm)에 올리기`;
+        } else {
+            stackBtn.style.display = 'none';
+        }
+    }
 }
 
 function updateSelectionToolbar() {
@@ -1037,9 +1057,35 @@ function updateSelectionToolbar() {
         return;
     }
     bar.style.display = 'flex';
+    const elev = Math.round(Number(selected.elevation_cm || 0));
+    const elevTxt = elev > 0 ? ` · ↑${elev}cm` : '';
     document.getElementById('sel-toolbar-name').textContent = selected.name;
     document.getElementById('sel-toolbar-dims').textContent =
-        `${selected.width_cm}×${selected.depth_cm}×${selected.height_cm}cm · ${((selected.rotation_deg % 360) + 360) % 360}°`;
+        `${selected.width_cm}×${selected.depth_cm}×${selected.height_cm}cm${elevTxt} · ${((selected.rotation_deg % 360) + 360) % 360}°`;
+
+    const support = findSupportingItemBelow(selected);
+    const quickStackBtn = document.getElementById('btn-sel-stack');
+    if (quickStackBtn) {
+        if (support && Math.abs(Number(selected.elevation_cm || 0) - support.topCm) > 0.5) {
+            quickStackBtn.style.display = 'inline-flex';
+            quickStackBtn.textContent = `⬆️ ${support.topCm}cm 올리기`;
+            quickStackBtn.title = `'${support.item.name}' 상단(${support.topCm}cm)에 올리기`;
+        } else {
+            quickStackBtn.style.display = 'none';
+        }
+    }
+}
+
+function stackSelectedOnBelow() {
+    const item = state.placedItems.find((it) => it.instanceId === state.selectedInstanceId);
+    if (!item) return;
+    const support = findSupportingItemBelow(item);
+    if (!support) return;
+    pushUndoSnapshot();
+    item.elevation_cm = support.topCm;
+    state.isDirty = true;
+    notify('placed');
+    showToast(`'${item.name}'을(를) '${support.item.name}' 위(${support.topCm}cm)에 올렸습니다!`, 'success');
 }
 
 // ============================================================================
@@ -1479,6 +1525,8 @@ function bindGlobalUI() {
     });
 
     // Selection quick bar
+    document.getElementById('btn-sel-stack')?.addEventListener('click', stackSelectedOnBelow);
+    document.getElementById('btn-stack-on-below')?.addEventListener('click', stackSelectedOnBelow);
     document.getElementById('btn-rot-ccw90')?.addEventListener('click', () => rotateSelected(-90));
     document.getElementById('btn-rot-cw90')?.addEventListener('click', () => rotateSelected(90));
     document.getElementById('btn-rot-cw15')?.addEventListener('click', () => rotateSelected(15));
@@ -1502,6 +1550,7 @@ function bindGlobalUI() {
     };
     bindInsp('insp-x', (it, v) => { const n = parseFloat(v); if (!isNaN(n)) it.x_px = cmToPx(n); });
     bindInsp('insp-y', (it, v) => { const n = parseFloat(v); if (!isNaN(n)) it.y_px = cmToPx(n); });
+    bindInsp('insp-elev', (it, v) => { const n = parseFloat(v); if (!isNaN(n)) it.elevation_cm = Math.max(0, n); });
     bindInsp('insp-rot', (it, v) => { const n = parseFloat(v); if (!isNaN(n)) it.rotation_deg = ((n % 360) + 360) % 360; });
     bindInsp('insp-note', (it, v) => { it.note = v.trim(); });
 

@@ -12,6 +12,7 @@ import {
     hitTestItem,
     getItemAABB,
     isItemInRoom,
+    getSortedItemsForRender,
     generateInstanceId,
     getFurnitureImage,
 } from './state.js';
@@ -80,8 +81,9 @@ export class RoomDetailCanvas {
             const rect = c.getBoundingClientRect();
             const world = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-            for (let i = state.placedItems.length - 1; i >= 0; i--) {
-                const item = state.placedItems[i];
+            const hitOrder = getSortedItemsForRender(state.placedItems);
+            for (let i = hitOrder.length - 1; i >= 0; i--) {
+                const item = hitOrder[i];
                 if (hitTestItem(item, world.x, world.y)) {
                     state.selectedInstanceId = item.instanceId;
                     this.draggingItem = item;
@@ -152,6 +154,7 @@ export class RoomDetailCanvas {
                 width_cm: Number(furn.width_cm),
                 depth_cm: Number(furn.depth_cm),
                 height_cm: Number(furn.height_cm),
+                elevation_cm: Math.max(0, Number(furn.elevation_cm || 0)),
                 color: furn.color || '#7c4dff',
                 image_url: furn.image_url || '',
                 x_px: snapPx(world.x),
@@ -218,8 +221,8 @@ export class RoomDetailCanvas {
         ctx.fillStyle = hexToRgba(room.color || '#7c4dff', 0.05);
         ctx.fillRect(this.originX, this.originY, drawW, drawH);
 
-        // Draw furniture items visible in this room
-        for (const item of state.placedItems) {
+        // Draw furniture items visible in this room (stacked items on top)
+        for (const item of getSortedItemsForRender(state.placedItems)) {
             const aabb = getItemAABB(item);
             const overlapsRoom =
                 aabb.maxX >= room.x_px &&

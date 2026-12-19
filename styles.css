@@ -1063,6 +1063,15 @@ button, input, select, textarea {
     color: #fecaca;
 }
 
+.selection-toolbar .ctrl-btn.accent {
+    background: var(--accent);
+    color: #ffffff;
+}
+
+.selection-toolbar .ctrl-btn.accent:hover {
+    background: var(--accent-hover);
+}
+
 /* ==================== RIGHT SIDEBAR: ROOM DETAIL & INSPECTOR ==================== */
 
 .sidebar-right {
@@ -1397,6 +1406,10 @@ button, input, select, textarea {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 7px;
+}
+
+.field-span-2 {
+    grid-column: span 2;
 }
 
 .field-mini {

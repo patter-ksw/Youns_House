@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS public.yh_furniture (
     color TEXT NOT NULL DEFAULT '#7c4dff',
     image_url TEXT,
     model_type TEXT NOT NULL DEFAULT 'auto',
+    elevation_cm DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (elevation_cm >= 0),
     memo TEXT DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS public.yh_furniture (
 -- 기존 테이블 업그레이드용 (이미 생성된 경우 컬럼만 안전하게 추가)
 ALTER TABLE public.yh_furniture ADD COLUMN IF NOT EXISTS image_url TEXT;
 ALTER TABLE public.yh_furniture ADD COLUMN IF NOT EXISTS model_type TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE public.yh_furniture ADD COLUMN IF NOT EXISTS elevation_cm DOUBLE PRECISION NOT NULL DEFAULT 0;
 
 -- 3. 도면 내 공간 영역 (Rooms)
 CREATE TABLE IF NOT EXISTS public.yh_rooms (

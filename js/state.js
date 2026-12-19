@@ -220,10 +220,9 @@ export function hitTestItem(item, wx, wy) {
 }
 
 /**
- * Separating Axis Theorem (SAT) overlap test for two oriented rectangles (px).
- * Shrinks slightly (-1px) so furniture placed flush side-by-side does not trigger collision.
+ * Separating Axis Theorem (SAT) 2D footprint overlap test for two oriented rectangles (px).
  */
-export function itemsOverlap(a, b) {
+export function itemsOverlap2D(a, b) {
     const ca = getItemCorners(a);
     const cb = getItemCorners(b);
     const axes = [];
@@ -258,6 +257,55 @@ export function itemsOverlap(a, b) {
         }
     }
     return true;
+}
+
+/**
+ * 3D-aware collision check: two items overlap only if BOTH their 2D footprints
+ * AND their vertical [elevation_cm, elevation_cm + height_cm] ranges intersect.
+ * Placing a TV at elevation=50cm atop a 50cm TV stand does NOT count as a collision.
+ */
+export function itemsOverlap(a, b) {
+    if (!itemsOverlap2D(a, b)) return false;
+    const aBot = Number(a.elevation_cm || 0);
+    const aTop = aBot + Number(a.height_cm || 0);
+    const bBot = Number(b.elevation_cm || 0);
+    const bTop = bBot + Number(b.height_cm || 0);
+    const vEps = 0.5;
+    if (aTop <= bBot + vEps || bTop <= aBot + vEps) return false;
+    return true;
+}
+
+/**
+ * Finds the highest-top furniture whose 2D footprint overlaps `item`,
+ * so we can offer one-click stacking (e.g. "TV 거실장 위 50cm에 올리기").
+ */
+export function findSupportingItemBelow(item, items = state.placedItems) {
+    if (!item) return null;
+    let best = null;
+    let bestTop = -1;
+    for (const other of items) {
+        if (other.instanceId === item.instanceId) continue;
+        if (!itemsOverlap2D(item, other)) continue;
+        const otherTop = Number(other.elevation_cm || 0) + Number(other.height_cm || 0);
+        if (otherTop > bestTop) {
+            bestTop = otherTop;
+            best = other;
+        }
+    }
+    return best ? { item: best, topCm: Math.round(bestTop * 10) / 10 } : null;
+}
+
+/**
+ * Returns items ordered ascending by elevation_cm so higher items draw on top in 2D.
+ */
+export function getSortedItemsForRender(items = state.placedItems) {
+    return items
+        .map((it, idx) => ({ it, idx }))
+        .sort((a, b) => {
+            const diff = Number(a.it.elevation_cm || 0) - Number(b.it.elevation_cm || 0);
+            return diff !== 0 ? diff : a.idx - b.idx;
+        })
+        .map((x) => x.it);
 }
 
 export function getOverlappingInstanceIds(items) {

@@ -323,6 +323,8 @@ export class Viewer3DController {
             const wM = Math.max(0.05, Number(item.width_cm) / 100);
             const dM = Math.max(0.05, Number(item.depth_cm) / 100);
             const hM = Math.max(0.05, Number(item.height_cm) / 100);
+            const elevCm = Math.max(0, Number(item.elevation_cm || 0));
+            const elevM = elevCm / 100;
             const pos = this.pxToWorldXZ(item.x_px, item.y_px);
             const isSelected = item.instanceId === state.selectedInstanceId;
 
@@ -338,7 +340,7 @@ export class Viewer3DController {
                 isSelected,
                 selectableMeshes: this.selectableMeshes,
             });
-            group.position.set(pos.x, 0, pos.z);
+            group.position.set(pos.x, elevM, pos.z);
             // Positive 2D clockwise rotation corresponds to -Y rotation in right-handed 3D
             group.rotation.y = -((item.rotation_deg || 0) * Math.PI) / 180;
 
@@ -346,12 +348,13 @@ export class Viewer3DController {
 
             // Floating name + cm dimension label sprite
             if (state.show3DLabels) {
+                const elevSuffix = elevCm > 0 ? ` ↑${Math.round(elevCm)}` : '';
                 const sprite = this._createLabelSprite(
                     item.name,
-                    `${item.width_cm}×${item.depth_cm}×${item.height_cm}cm`,
+                    `${item.width_cm}×${item.depth_cm}×${item.height_cm}cm${elevSuffix}`,
                     isSelected
                 );
-                sprite.position.set(pos.x, hM + 0.34, pos.z);
+                sprite.position.set(pos.x, elevM + hM + 0.34, pos.z);
                 this.labelGroup.add(sprite);
             }
         }

@@ -11,6 +11,7 @@ import {
     snapPx,
     hitTestItem,
     getOverlappingInstanceIds,
+    getSortedItemsForRender,
     generateInstanceId,
     getFurnitureImage,
 } from './state.js';
@@ -210,9 +211,10 @@ export class Canvas2DController {
             }
 
             // Mode 3: Select / Move Furniture or Click Room
-            // 3a. Hit test placed furniture (topmost first)
-            for (let i = state.placedItems.length - 1; i >= 0; i--) {
-                const item = state.placedItems[i];
+            // 3a. Hit test placed furniture (highest elevation / topmost first)
+            const hitOrder = getSortedItemsForRender(state.placedItems);
+            for (let i = hitOrder.length - 1; i >= 0; i--) {
+                const item = hitOrder[i];
                 if (hitTestItem(item, world.x, world.y)) {
                     state.selectedInstanceId = item.instanceId;
                     this.draggingItem = item;
@@ -220,9 +222,12 @@ export class Canvas2DController {
                     this.dragItemOffsetY = world.y - item.y_px;
                     this.dragMoved = false;
                     c.style.cursor = 'grabbing';
-                    // Bring selected item to front visually
-                    state.placedItems.splice(i, 1);
-                    state.placedItems.push(item);
+                    // Bring selected item to front within its elevation layer
+                    const origIdx = state.placedItems.indexOf(item);
+                    if (origIdx >= 0) {
+                        state.placedItems.splice(origIdx, 1);
+                        state.placedItems.push(item);
+                    }
 
                     // Also auto-highlight the room containing this furniture if any
                     const containingRoom = this._findRoomAt(world.x, world.y);
@@ -416,6 +421,7 @@ export class Canvas2DController {
                 width_cm: Number(furn.width_cm),
                 depth_cm: Number(furn.depth_cm),
                 height_cm: Number(furn.height_cm),
+                elevation_cm: Math.max(0, Number(furn.elevation_cm || 0)),
                 color: furn.color || '#7c4dff',
                 image_url: furn.image_url || '',
                 x_px: snapPx(world.x),
@@ -508,9 +514,10 @@ export class Canvas2DController {
             ctx.restore();
         }
 
-        // Draw placed furniture items
+        // Draw placed furniture items (sorted by elevation_cm so stacked items draw on top!)
         const overlappingIds = getOverlappingInstanceIds(state.placedItems);
-        for (const item of state.placedItems) {
+        const renderOrder = getSortedItemsForRender(state.placedItems);
+        for (const item of renderOrder) {
             const isSelected = item.instanceId === state.selectedInstanceId;
             const isOverlap = overlappingIds.has(item.instanceId);
             this._drawFurnitureItem(ctx, item, isSelected, isOverlap, false);
@@ -654,6 +661,8 @@ export class Canvas2DController {
         // Readable label inside furniture
         const screenW = w * this.zoom;
         const screenH = h * this.zoom;
+        const elevCm = Math.round(Number(item.elevation_cm || 0));
+        const elevTag = elevCm > 0 ? ` ↑${elevCm}` : '';
         if (screenW >= 26 && screenH >= 18) {
             const titleSize = Math.max(9, Math.min(13, screenW / 6.5)) / this.zoom;
             const subSize = Math.max(8, titleSize * 0.76);
@@ -662,7 +671,7 @@ export class Canvas2DController {
 
             if (furnImg) {
                 // High-contrast compact pill so image stays clearly visible
-                const labelText = screenH >= 42 ? `${item.name} (${item.width_cm}×${item.depth_cm})` : item.name;
+                const labelText = screenH >= 42 ? `${item.name} (${item.width_cm}×${item.depth_cm}${elevTag})` : `${item.name}${elevTag}`;
                 ctx.font = `700 ${Math.max(8.5 / this.zoom, titleSize * 0.85)}px "Noto Sans KR", sans-serif`;
                 const tw = Math.min(ctx.measureText(labelText).width, w * 0.88);
                 const padX = 5 / this.zoom;
@@ -681,9 +690,9 @@ export class Canvas2DController {
                     ctx.fillText(item.name, 0, -titleSize * 0.55, w * 0.9);
                     ctx.font = `500 ${subSize}px "Inter", sans-serif`;
                     ctx.fillStyle = 'rgba(255,255,255,0.9)';
-                    ctx.fillText(`${item.width_cm}×${item.depth_cm}`, 0, titleSize * 0.65, w * 0.92);
+                    ctx.fillText(`${item.width_cm}×${item.depth_cm}${elevTag}`, 0, titleSize * 0.65, w * 0.92);
                 } else {
-                    ctx.fillText(item.name, 0, 0, w * 0.9);
+                    ctx.fillText(`${item.name}${elevTag}`, 0, 0, w * 0.9);
                 }
             }
         }

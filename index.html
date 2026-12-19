@@ -211,6 +211,7 @@
                         <span id="sel-toolbar-name" class="sel-name">가구</span>
                         <span id="sel-toolbar-dims" class="sel-dims">0×0×0 cm</span>
                         <div class="ctrl-sep"></div>
+                        <button id="btn-sel-stack" class="ctrl-btn accent" style="display:none;" title="아래에 겹친 가구 상단 높이로 자동 올리기">⬆️ 위에 올리기</button>
                         <button id="btn-rot-ccw90" class="ctrl-btn" title="왼쪽 90° 회전 (Shift+R)">↺ 90°</button>
                         <button id="btn-rot-cw90" class="ctrl-btn" title="오른쪽 90° 회전 (R)">↻ 90°</button>
                         <button id="btn-rot-cw15" class="ctrl-btn" title="15° 미세 회전">+15°</button>
@@ -336,14 +337,21 @@
                                 <input type="number" id="insp-y" step="1">
                             </label>
                             <label class="field-mini">
+                                <span>설치 높이 (바닥→아래면, cm)</span>
+                                <input type="number" id="insp-elev" step="1" min="0" max="500" value="0">
+                            </label>
+                            <label class="field-mini">
                                 <span>회전 각도 (°)</span>
                                 <input type="number" id="insp-rot" step="15" min="0" max="359">
                             </label>
-                            <label class="field-mini">
+                            <label class="field-mini field-span-2">
                                 <span>메모</span>
                                 <input type="text" id="insp-note" placeholder="예: 문 열림 방향">
                             </label>
                         </div>
+                        <button type="button" id="btn-stack-on-below" class="btn btn-accent-outline btn-xs btn-block" style="display:none; margin-top:4px;">
+                            ⬆️ 아래 가구 위에 올리기
+                        </button>
                     </div>
                 </div>
             </aside>
@@ -457,6 +465,11 @@
                         <label for="furn-height">높이 (cm) *</label>
                         <input type="number" id="furn-height" class="form-control" min="1" max="500" step="0.5" placeholder="180" required>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="furn-elevation">기본 설치 높이 · 바닥→아래면 (cm, 선택)</label>
+                    <input type="number" id="furn-elevation" class="form-control" min="0" max="500" step="1" value="0" placeholder="0 (예: TV장 위 50, 벽걸이 120)">
                 </div>
 
                 <div class="form-group">
