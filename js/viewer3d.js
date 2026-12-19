@@ -35,6 +35,23 @@ export class Viewer3DController {
         this.rafId = null;
         this.lastTextureUrl = null;
         this.floorTexture = null;
+        this.furnitureTextureCache = new Map();
+        this.cachedTextures = new Set();
+        this.textureLoader = new THREE.TextureLoader();
+        this.textureLoader.setCrossOrigin('anonymous');
+    }
+
+    _getFurnitureTexture(url) {
+        if (!url) return null;
+        if (this.furnitureTextureCache.has(url)) {
+            return this.furnitureTextureCache.get(url);
+        }
+        const tex = this.textureLoader.load(url);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        this.furnitureTextureCache.set(url, tex);
+        this.cachedTextures.add(tex);
+        return tex;
     }
 
     init() {
@@ -180,7 +197,9 @@ export class Viewer3DController {
                 if (child.material) {
                     const mats = Array.isArray(child.material) ? child.material : [child.material];
                     mats.forEach((m) => {
-                        if (m.map && m.map !== this.floorTexture) m.map.dispose();
+                        if (m.map && m.map !== this.floorTexture && !this.cachedTextures.has(m.map)) {
+                            m.map.dispose();
+                        }
                         m.dispose();
                     });
                 }
@@ -304,14 +323,30 @@ export class Viewer3DController {
 
             const baseColor = new THREE.Color(item.color || '#7c4dff');
 
-            // Main furniture body
+            // Main furniture body (applies uploaded furniture image to top/front/back faces at exact cm dimensions)
             const bodyGeo = new THREE.BoxGeometry(wM, hM, dM);
-            const bodyMat = new THREE.MeshStandardMaterial({
+            const emissiveCol = isSelected ? baseColor.clone().multiplyScalar(0.28) : new THREE.Color(0x000000);
+            const sideMat = new THREE.MeshStandardMaterial({
                 color: baseColor,
                 roughness: 0.48,
                 metalness: 0.08,
-                emissive: isSelected ? baseColor.clone().multiplyScalar(0.28) : new THREE.Color(0x000000),
+                emissive: emissiveCol,
             });
+
+            let bodyMat = sideMat;
+            if (item.image_url) {
+                const tex = this._getFurnitureTexture(item.image_url);
+                const imgMat = new THREE.MeshStandardMaterial({
+                    map: tex,
+                    color: 0xffffff,
+                    roughness: 0.55,
+                    metalness: 0.04,
+                    emissive: isSelected ? new THREE.Color(0x2e1f66) : new THREE.Color(0x000000),
+                });
+                // BoxGeometry face order: +X (right), -X (left), +Y (top), -Y (bottom), +Z (front), -Z (back)
+                bodyMat = [sideMat, sideMat, imgMat, sideMat, imgMat, imgMat];
+            }
+
             const body = new THREE.Mesh(bodyGeo, bodyMat);
             body.position.y = hM / 2;
             body.castShadow = true;
@@ -331,18 +366,20 @@ export class Viewer3DController {
             edgeLines.position.y = hM / 2;
             group.add(edgeLines);
 
-            // Front-face indicator trim (+Z face in local coords matches bottom edge in 2D)
-            const trimW = wM * 0.72;
-            const trimH = Math.min(0.09, hM * 0.16);
-            const trimGeo = new THREE.BoxGeometry(trimW, trimH, 0.018);
-            const trimMat = new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                roughness: 0.3,
-                metalness: 0.2,
-            });
-            const trim = new THREE.Mesh(trimGeo, trimMat);
-            trim.position.set(0, Math.min(hM - trimH, hM * 0.76), dM / 2 + 0.008);
-            group.add(trim);
+            // Front-face indicator trim (only when no custom photo is mapped so photo stays unobstructed)
+            if (!item.image_url) {
+                const trimW = wM * 0.72;
+                const trimH = Math.min(0.09, hM * 0.16);
+                const trimGeo = new THREE.BoxGeometry(trimW, trimH, 0.018);
+                const trimMat = new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    roughness: 0.3,
+                    metalness: 0.2,
+                });
+                const trim = new THREE.Mesh(trimGeo, trimMat);
+                trim.position.set(0, Math.min(hM - trimH, hM * 0.76), dM / 2 + 0.008);
+                group.add(trim);
+            }
 
             // Selection ring on floor
             if (isSelected) {

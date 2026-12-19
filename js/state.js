@@ -110,6 +110,37 @@ export function generateInstanceId() {
     return 'inst_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
 }
 
+// Shared Furniture Image Cache (used by 2D main canvas & right room detail canvas)
+const furnitureImageCache = new Map();
+
+export function getFurnitureImage(url, onLoadCallback) {
+    if (!url) return null;
+    let entry = furnitureImageCache.get(url);
+    if (!entry) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        entry = { img, loaded: false, failed: false, callbacks: new Set() };
+        furnitureImageCache.set(url, entry);
+        img.onload = () => {
+            entry.loaded = true;
+            entry.callbacks.forEach((cb) => {
+                try { cb(); } catch { /* ignore */ }
+            });
+            entry.callbacks.clear();
+        };
+        img.onerror = () => {
+            entry.failed = true;
+            entry.callbacks.clear();
+        };
+        img.src = url;
+    }
+    if (entry.loaded) return entry.img;
+    if (!entry.failed && onLoadCallback) {
+        entry.callbacks.add(onLoadCallback);
+    }
+    return null;
+}
+
 /**
  * Returns the 4 world-space corners (px) of a placed furniture item.
  */

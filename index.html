@@ -449,6 +449,17 @@
                 </div>
 
                 <div class="form-group">
+                    <label for="furn-image-file">가구 이미지 (선택 · 입력한 cm 크기에 맞춰 표시)</label>
+                    <div class="furn-image-upload-row">
+                        <input type="file" id="furn-image-file" accept="image/png,image/jpeg,image/webp,image/gif" class="form-control form-control-file">
+                        <button type="button" id="btn-furn-image-clear" class="btn btn-xs btn-secondary" style="display:none;">제거</button>
+                    </div>
+                    <div id="furn-image-preview-wrap" class="furn-image-preview-wrap" style="display:none;">
+                        <img id="furn-image-preview" alt="가구 이미지 미리보기">
+                    </div>
+                </div>
+
+                <div class="form-group">
                     <label for="furn-memo">메모 (선택)</label>
                     <input type="text" id="furn-memo" class="form-control" placeholder="모델명이나 참고 사항">
                 </div>

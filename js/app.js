@@ -5,6 +5,7 @@ import {
     checkHouseTablesReady,
     isDbReady,
     uploadFloorplanImage,
+    uploadFurnitureImage,
     fetchFloorplans,
     createFloorplan,
     updateFloorplan,
@@ -59,6 +60,8 @@ let pendingCalMeasurement = null;
 let pendingRoomRect = null;
 let selectedCatalogFurnitureId = null;
 let lastAddedFurnitureId = null;
+let pendingFurnitureImageFile = null;
+let currentFurnitureImageUrl = '';
 
 // ============================================================================
 // Bootstrap
@@ -478,10 +481,13 @@ function renderFurnitureCatalog() {
     listEl.innerHTML = filtered.map((f) => {
         const isSelected = String(f.id) === String(selectedCatalogFurnitureId);
         const isJustAdded = String(f.id) === String(lastAddedFurnitureId);
+        const hasImg = Boolean(f.image_url);
         return `
         <div class="furniture-card ${isSelected ? 'selected' : ''} ${isJustAdded ? 'just-added' : ''}" draggable="true" data-furn-id="${f.id}">
-            <div class="furn-swatch" style="background:${escapeHtml(f.color || '#7c4dff')};">
-                ${escapeHtml((f.name || '?').slice(0, 2))}
+            <div class="furn-swatch ${hasImg ? 'has-image' : ''}" style="background:${escapeHtml(f.color || '#7c4dff')};">
+                ${hasImg
+                    ? `<img src="${escapeHtml(f.image_url)}" alt="${escapeHtml(f.name)}">`
+                    : escapeHtml((f.name || '?').slice(0, 2))}
             </div>
             <div class="furn-info">
                 <div class="furn-name-row">
@@ -582,6 +588,7 @@ function placeFurnitureQuick(furn) {
         depth_cm: Number(furn.depth_cm),
         height_cm: Number(furn.height_cm),
         color: furn.color || '#7c4dff',
+        image_url: furn.image_url || '',
         x_px: snapPx(targetX),
         y_px: snapPx(targetY),
         rotation_deg: 0,
@@ -592,6 +599,23 @@ function placeFurnitureQuick(furn) {
     state.isDirty = true;
     notify('placed');
     showToast(`'${furn.name}'을(를) 도면에 배치했습니다.`);
+}
+
+function updateFurnitureImagePreview(src) {
+    const wrap = document.getElementById('furn-image-preview-wrap');
+    const img = document.getElementById('furn-image-preview');
+    const clearBtn = document.getElementById('btn-furn-image-clear');
+    if (!wrap || !img || !clearBtn) return;
+
+    if (src) {
+        img.src = src;
+        wrap.style.display = 'block';
+        clearBtn.style.display = 'inline-flex';
+    } else {
+        img.removeAttribute('src');
+        wrap.style.display = 'none';
+        clearBtn.style.display = 'none';
+    }
 }
 
 function openFurnitureModal(furn = null) {
@@ -605,6 +629,12 @@ function openFurnitureModal(furn = null) {
     document.getElementById('furn-height').value = furn ? furn.height_cm : '';
     document.getElementById('furn-memo').value = furn ? (furn.memo || '') : '';
     setColorInput('furn-color', 'furn-color-swatches', furn ? furn.color : FURNITURE_COLORS[0]);
+
+    pendingFurnitureImageFile = null;
+    currentFurnitureImageUrl = furn?.image_url || '';
+    const fileInput = document.getElementById('furn-image-file');
+    if (fileInput) fileInput.value = '';
+    updateFurnitureImagePreview(currentFurnitureImageUrl);
 
     openModal('furniture-modal');
     setTimeout(() => document.getElementById('furn-name')?.focus(), 50);
@@ -637,9 +667,33 @@ async function handleFurnitureSubmit(e) {
 
     const uid = state.user?.id || null;
     try {
+        let finalImageUrl = currentFurnitureImageUrl || null;
+        if (pendingFurnitureImageFile) {
+            finalImageUrl = await uploadFurnitureImage(pendingFurnitureImageFile, uid);
+        }
+        payload.image_url = finalImageUrl;
+
         let savedItem = null;
         if (id) {
             savedItem = await updateFurniture(uid, id, payload);
+            // Sync updated image/dimensions to matching already-placed items on current floorplan
+            let syncedAny = false;
+            for (const placed of state.placedItems) {
+                if (String(placed.furnitureId) === String(id)) {
+                    placed.name = payload.name;
+                    placed.category = payload.category;
+                    placed.width_cm = payload.width_cm;
+                    placed.depth_cm = payload.depth_cm;
+                    placed.height_cm = payload.height_cm;
+                    placed.color = payload.color;
+                    placed.image_url = finalImageUrl || '';
+                    syncedAny = true;
+                }
+            }
+            if (syncedAny) {
+                state.isDirty = true;
+                notify('placed');
+            }
             showToast(`'${payload.name}' 정보가 수정되었습니다.`, 'success');
         } else {
             savedItem = await createFurniture(uid, payload);
@@ -675,11 +729,16 @@ async function handleFurnitureSubmit(e) {
         const targetId = savedItem?.id || freshList?.[0]?.id || id || null;
         selectedCatalogFurnitureId = targetId;
         lastAddedFurnitureId = targetId;
+        pendingFurnitureImageFile = null;
 
         closeModal('furniture-modal');
         renderFurnitureCatalog();
     } catch (err) {
-        showToast('가구 저장 오류: ' + err.message, 'error');
+        if (/image_url/i.test(err.message || '')) {
+            showToast('Supabase에 image_url 컬럼 추가가 필요합니다. 안내된 ALTER TABLE SQL을 실행해 주세요.', 'warn');
+        } else {
+            showToast('가구 저장 오류: ' + err.message, 'error');
+        }
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -1321,6 +1380,24 @@ function bindGlobalUI() {
     document.getElementById('btn-refresh-furniture')?.addEventListener('click', () => refreshFurnitureCatalog(true));
     document.getElementById('btn-add-furniture')?.addEventListener('click', () => openFurnitureModal(null));
     document.getElementById('furniture-form')?.addEventListener('submit', handleFurnitureSubmit);
+    document.getElementById('furn-image-file')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            showToast('이미지 파일(PNG, JPG, WEBP 등)만 업로드할 수 있습니다.', 'warn');
+            e.target.value = '';
+            return;
+        }
+        pendingFurnitureImageFile = file;
+        updateFurnitureImagePreview(URL.createObjectURL(file));
+    });
+    document.getElementById('btn-furn-image-clear')?.addEventListener('click', () => {
+        pendingFurnitureImageFile = null;
+        currentFurnitureImageUrl = '';
+        const input = document.getElementById('furn-image-file');
+        if (input) input.value = '';
+        updateFurnitureImagePreview('');
+    });
     document.getElementById('btn-seed-furniture')?.addEventListener('click', handleSeedFurniturePresets);
 
     document.getElementById('furniture-search')?.addEventListener('input', (e) => {

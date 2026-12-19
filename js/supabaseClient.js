@@ -103,11 +103,19 @@ function useCloud(userId) {
 // ============================================================================
 
 export async function uploadFloorplanImage(file, userId) {
+    return uploadImageAsset(file, userId, 'floorplans', 2200, 0.88, false);
+}
+
+export async function uploadFurnitureImage(file, userId) {
+    return uploadImageAsset(file, userId, 'furniture', 640, 0.88, true);
+}
+
+async function uploadImageAsset(file, userId, folder, maxSide, quality, preserveTransparency) {
     if (useCloud(userId) && file instanceof Blob) {
         try {
             const ext = (file.name && file.name.split('.').pop()) || 'png';
             const safeExt = ext.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'png';
-            const path = `user_${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+            const path = `${folder}/user_${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
 
             const { error: uploadErr } = await supabaseClient.storage
                 .from(FLOORPLAN_BUCKET)
@@ -128,11 +136,10 @@ export async function uploadFloorplanImage(file, userId) {
         }
     }
 
-    // Fallback: compress image to manageable DataURL (max 2200px)
-    return compressImageToDataURL(file, 2200, 0.88);
+    return compressImageToDataURL(file, maxSide, quality, preserveTransparency);
 }
 
-export function compressImageToDataURL(fileOrDataUrl, maxSide = 2200, quality = 0.88) {
+export function compressImageToDataURL(fileOrDataUrl, maxSide = 2200, quality = 0.88, preserveTransparency = false) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
@@ -146,10 +153,19 @@ export function compressImageToDataURL(fileOrDataUrl, maxSide = 2200, quality = 
             canvas.width = width;
             canvas.height = height;
             const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', quality));
+            const isPngOrWebp = preserveTransparency && (
+                (fileOrDataUrl instanceof File && /png|webp/i.test(fileOrDataUrl.type)) ||
+                (typeof fileOrDataUrl === 'string' && /^data:image\/(png|webp)/i.test(fileOrDataUrl))
+            );
+            if (!isPngOrWebp) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/jpeg', quality));
+            } else {
+                ctx.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/png'));
+            }
         };
         img.onerror = reject;
 

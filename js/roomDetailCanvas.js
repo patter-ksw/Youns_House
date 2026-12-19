@@ -13,6 +13,7 @@ import {
     getItemAABB,
     isItemInRoom,
     generateInstanceId,
+    getFurnitureImage,
 } from './state.js';
 import { roundRect, hexToRgba } from './canvas2d.js';
 
@@ -151,6 +152,7 @@ export class RoomDetailCanvas {
                 depth_cm: Number(furn.depth_cm),
                 height_cm: Number(furn.height_cm),
                 color: furn.color || '#7c4dff',
+                image_url: furn.image_url || '',
                 x_px: snapPx(world.x),
                 y_px: snapPx(world.y),
                 rotation_deg: 0,
@@ -257,33 +259,58 @@ export class RoomDetailCanvas {
         ctx.translate(pos.x, pos.y);
         ctx.rotate(rad);
 
-        roundRect(ctx, -w / 2, -h / 2, w, h, Math.min(5, w * 0.15, h * 0.15));
-        ctx.fillStyle = hexToRgba(color, isSelected ? 0.88 : 0.74);
-        ctx.fill();
+        const radCorner = Math.min(5, w * 0.15, h * 0.15);
+        const furnImg = item.image_url ? getFurnitureImage(item.image_url, () => this.render()) : null;
+
+        if (furnImg) {
+            ctx.save();
+            roundRect(ctx, -w / 2, -h / 2, w, h, radCorner);
+            ctx.clip();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.fillRect(-w / 2, -h / 2, w, h);
+            ctx.drawImage(furnImg, -w / 2, -h / 2, w, h);
+            ctx.restore();
+        } else {
+            roundRect(ctx, -w / 2, -h / 2, w, h, radCorner);
+            ctx.fillStyle = hexToRgba(color, isSelected ? 0.88 : 0.74);
+            ctx.fill();
+        }
 
         // Front indicator bar
         const barH = Math.max(3, Math.min(6, h * 0.15));
-        ctx.fillStyle = 'rgba(255,255,255,0.78)';
+        ctx.fillStyle = furnImg ? hexToRgba(color, 0.85) : 'rgba(255,255,255,0.78)';
         ctx.fillRect(-w * 0.35, h / 2 - barH - 2, w * 0.7, barH);
 
         ctx.lineWidth = isSelected ? 2.5 : 1.3;
         ctx.strokeStyle = isSelected ? '#1f1933' : color;
-        roundRect(ctx, -w / 2, -h / 2, w, h, Math.min(5, w * 0.15, h * 0.15));
+        roundRect(ctx, -w / 2, -h / 2, w, h, radCorner);
         ctx.stroke();
 
         // Label
         if (w > 22 && h > 14) {
             const fs = Math.max(9, Math.min(12, w / 6));
-            ctx.fillStyle = '#ffffff';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
-            if (h > 30) {
-                ctx.fillText(item.name, 0, -fs * 0.52, w * 0.92);
-                ctx.font = `500 ${Math.max(8, fs - 2)}px "Inter", sans-serif`;
-                ctx.fillText(`${item.width_cm}×${item.depth_cm}`, 0, fs * 0.62, w * 0.92);
+            if (furnImg) {
+                const labelText = h > 36 ? `${item.name} (${item.width_cm}×${item.depth_cm})` : item.name;
+                ctx.font = `700 ${Math.max(8.5, fs * 0.88)}px "Noto Sans KR", sans-serif`;
+                const tw = Math.min(ctx.measureText(labelText).width, w * 0.9);
+                const bh = fs + 5;
+                ctx.fillStyle = 'rgba(31, 25, 51, 0.74)';
+                roundRect(ctx, -(tw / 2 + 4), -bh / 2, tw + 8, bh, 4);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(labelText, 0, 0, w * 0.9);
             } else {
-                ctx.fillText(item.name, 0, 0, w * 0.92);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
+                if (h > 30) {
+                    ctx.fillText(item.name, 0, -fs * 0.52, w * 0.92);
+                    ctx.font = `500 ${Math.max(8, fs - 2)}px "Inter", sans-serif`;
+                    ctx.fillText(`${item.width_cm}×${item.depth_cm}`, 0, fs * 0.62, w * 0.92);
+                } else {
+                    ctx.fillText(item.name, 0, 0, w * 0.92);
+                }
             }
         }
         ctx.restore();

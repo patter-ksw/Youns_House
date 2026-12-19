@@ -12,6 +12,7 @@ import {
     hitTestItem,
     getOverlappingInstanceIds,
     generateInstanceId,
+    getFurnitureImage,
 } from './state.js';
 
 export class Canvas2DController {
@@ -415,6 +416,7 @@ export class Canvas2DController {
                 depth_cm: Number(furn.depth_cm),
                 height_cm: Number(furn.height_cm),
                 color: furn.color || '#7c4dff',
+                image_url: furn.image_url || '',
                 x_px: snapPx(world.x),
                 y_px: snapPx(world.y),
                 rotation_deg: 0,
@@ -611,15 +613,27 @@ export class Canvas2DController {
         ctx.rotate(rad);
         if (isGhost) ctx.globalAlpha = 0.6;
 
-        // Body
+        // Body (uploaded image fitted to exact width_cm × depth_cm, or colored rectangle)
         const radius = Math.min(6 / this.zoom, w * 0.15, h * 0.15);
-        roundRect(ctx, -w / 2, -h / 2, w, h, radius);
-        ctx.fillStyle = hexToRgba(color, isSelected ? 0.84 : 0.72);
-        ctx.fill();
+        const furnImg = item.image_url ? getFurnitureImage(item.image_url, () => this.render()) : null;
+
+        if (furnImg) {
+            ctx.save();
+            roundRect(ctx, -w / 2, -h / 2, w, h, radius);
+            ctx.clip();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.fillRect(-w / 2, -h / 2, w, h);
+            ctx.drawImage(furnImg, -w / 2, -h / 2, w, h);
+            ctx.restore();
+        } else {
+            roundRect(ctx, -w / 2, -h / 2, w, h, radius);
+            ctx.fillStyle = hexToRgba(color, isSelected ? 0.84 : 0.72);
+            ctx.fill();
+        }
 
         // Front-side orientation bar (bottom edge in local coords = front of furniture)
         const barH = Math.max(3 / this.zoom, Math.min(7 / this.zoom, h * 0.14));
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.fillStyle = furnImg ? hexToRgba(color, 0.85) : 'rgba(255, 255, 255, 0.72)';
         ctx.fillRect(-w * 0.35, h / 2 - barH - 2 / this.zoom, w * 0.7, barH);
 
         // Outline
@@ -643,19 +657,35 @@ export class Canvas2DController {
         const screenH = h * this.zoom;
         if (screenW >= 26 && screenH >= 18) {
             const titleSize = Math.max(9, Math.min(13, screenW / 6.5)) / this.zoom;
-            ctx.fillStyle = '#ffffff';
+            const subSize = Math.max(8, titleSize * 0.76);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = `700 ${titleSize}px "Noto Sans KR", sans-serif`;
 
-            if (screenH >= 38) {
-                ctx.fillText(item.name, 0, -titleSize * 0.55, w * 0.9);
-                const subSize = Math.max(8, titleSize * 0.76);
-                ctx.font = `500 ${subSize}px "Inter", sans-serif`;
-                ctx.fillStyle = 'rgba(255,255,255,0.9)';
-                ctx.fillText(`${item.width_cm}×${item.depth_cm}`, 0, titleSize * 0.65, w * 0.92);
+            if (furnImg) {
+                // High-contrast compact pill so image stays clearly visible
+                const labelText = screenH >= 42 ? `${item.name} (${item.width_cm}×${item.depth_cm})` : item.name;
+                ctx.font = `700 ${Math.max(8.5 / this.zoom, titleSize * 0.85)}px "Noto Sans KR", sans-serif`;
+                const tw = Math.min(ctx.measureText(labelText).width, w * 0.88);
+                const padX = 5 / this.zoom;
+                const padY = 2.5 / this.zoom;
+                const bh = titleSize * 0.95 + padY * 2;
+                ctx.fillStyle = 'rgba(31, 25, 51, 0.74)';
+                roundRect(ctx, -(tw / 2 + padX), -bh / 2, tw + padX * 2, bh, 4 / this.zoom);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(labelText, 0, 0, w * 0.88);
             } else {
-                ctx.fillText(item.name, 0, 0, w * 0.9);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `700 ${titleSize}px "Noto Sans KR", sans-serif`;
+
+                if (screenH >= 38) {
+                    ctx.fillText(item.name, 0, -titleSize * 0.55, w * 0.9);
+                    ctx.font = `500 ${subSize}px "Inter", sans-serif`;
+                    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                    ctx.fillText(`${item.width_cm}×${item.depth_cm}`, 0, titleSize * 0.65, w * 0.92);
+                } else {
+                    ctx.fillText(item.name, 0, 0, w * 0.9);
+                }
             }
         }
 
