@@ -586,6 +586,7 @@ function placeFurnitureQuick(furn) {
         furnitureId: furn.id,
         name: furn.name,
         category: furn.category || '기타',
+        model_type: furn.model_type || 'auto',
         width_cm: Number(furn.width_cm),
         depth_cm: Number(furn.depth_cm),
         height_cm: Number(furn.height_cm),
@@ -656,6 +657,8 @@ function openFurnitureModal(furn = null) {
     document.getElementById('furn-name').value = furn ? furn.name : '';
     const defaultCat = state.categoryFilter && state.categoryFilter !== '전체' ? state.categoryFilter : '거실';
     document.getElementById('furn-category').value = furn ? (furn.category || '기타') : defaultCat;
+    const modelSel = document.getElementById('furn-model-type');
+    if (modelSel) modelSel.value = furn?.model_type || 'auto';
     document.getElementById('furn-width').value = furn ? furn.width_cm : '';
     document.getElementById('furn-depth').value = furn ? furn.depth_cm : '';
     document.getElementById('furn-height').value = furn ? furn.height_cm : '';
@@ -689,6 +692,7 @@ async function handleFurnitureSubmit(e) {
     const payload = {
         name: document.getElementById('furn-name').value.trim(),
         category: document.getElementById('furn-category').value,
+        model_type: document.getElementById('furn-model-type')?.value || 'auto',
         width_cm: parseFloat(document.getElementById('furn-width').value),
         depth_cm: parseFloat(document.getElementById('furn-depth').value),
         height_cm: parseFloat(document.getElementById('furn-height').value),
@@ -723,6 +727,7 @@ async function handleFurnitureSubmit(e) {
                 if (String(placed.furnitureId) === String(id)) {
                     placed.name = payload.name;
                     placed.category = payload.category;
+                    placed.model_type = payload.model_type;
                     placed.width_cm = payload.width_cm;
                     placed.depth_cm = payload.depth_cm;
                     placed.height_cm = payload.height_cm;

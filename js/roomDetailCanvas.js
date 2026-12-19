@@ -148,6 +148,7 @@ export class RoomDetailCanvas {
                 furnitureId: furn.id,
                 name: furn.name,
                 category: furn.category || '기타',
+                model_type: furn.model_type || 'auto',
                 width_cm: Number(furn.width_cm),
                 depth_cm: Number(furn.depth_cm),
                 height_cm: Number(furn.height_cm),

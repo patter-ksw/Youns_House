@@ -1541,6 +1541,12 @@ button, input, select, textarea {
     background: #fff;
 }
 
+.form-row-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
 .form-row-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

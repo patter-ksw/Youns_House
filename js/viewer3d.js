@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { state, notify, pxToCm } from './state.js';
+import { buildFurniture3DMesh, extractDominantColorFromImage } from './furniture3dBuilder.js';
 
 export class Viewer3DController {
     constructor(container) {
@@ -36,6 +37,7 @@ export class Viewer3DController {
         this.lastTextureUrl = null;
         this.floorTexture = null;
         this.furnitureTextureCache = new Map();
+        this.furnitureColorCache = new Map();
         this.cachedTextures = new Set();
         this.textureLoader = new THREE.TextureLoader();
         this.textureLoader.setCrossOrigin('anonymous');
@@ -46,7 +48,15 @@ export class Viewer3DController {
         if (this.furnitureTextureCache.has(url)) {
             return this.furnitureTextureCache.get(url);
         }
-        const tex = this.textureLoader.load(url);
+        const tex = this.textureLoader.load(url, (loadedTex) => {
+            if (loadedTex.image && !this.furnitureColorCache.has(url)) {
+                const dom = extractDominantColorFromImage(loadedTex.image);
+                this.furnitureColorCache.set(url, dom);
+                if (dom && this.active) {
+                    this._rebuildFurniture();
+                }
+            }
+        });
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 4;
         this.furnitureTextureCache.set(url, tex);
@@ -316,79 +326,21 @@ export class Viewer3DController {
             const pos = this.pxToWorldXZ(item.x_px, item.y_px);
             const isSelected = item.instanceId === state.selectedInstanceId;
 
-            const group = new THREE.Group();
+            const tex = item.image_url ? this._getFurnitureTexture(item.image_url) : null;
+            const extractedColor = item.image_url ? (this.furnitureColorCache.get(item.image_url) || null) : null;
+
+            const group = buildFurniture3DMesh(item, {
+                wM,
+                dM,
+                hM,
+                texture: tex,
+                extractedColor,
+                isSelected,
+                selectableMeshes: this.selectableMeshes,
+            });
             group.position.set(pos.x, 0, pos.z);
             // Positive 2D clockwise rotation corresponds to -Y rotation in right-handed 3D
             group.rotation.y = -((item.rotation_deg || 0) * Math.PI) / 180;
-
-            const baseColor = new THREE.Color(item.color || '#7c4dff');
-
-            // Main furniture body (applies uploaded furniture image to top/front/back faces at exact cm dimensions)
-            const bodyGeo = new THREE.BoxGeometry(wM, hM, dM);
-            const emissiveCol = isSelected ? baseColor.clone().multiplyScalar(0.28) : new THREE.Color(0x000000);
-            const sideMat = new THREE.MeshStandardMaterial({
-                color: baseColor,
-                roughness: 0.48,
-                metalness: 0.08,
-                emissive: emissiveCol,
-            });
-
-            let bodyMat = sideMat;
-            if (item.image_url) {
-                const tex = this._getFurnitureTexture(item.image_url);
-                const imgMat = new THREE.MeshStandardMaterial({
-                    map: tex,
-                    color: 0xffffff,
-                    roughness: 0.55,
-                    metalness: 0.04,
-                    emissive: isSelected ? new THREE.Color(0x2e1f66) : new THREE.Color(0x000000),
-                });
-                // BoxGeometry face order: +X (right), -X (left), +Y (top), -Y (bottom), +Z (front), -Z (back)
-                bodyMat = [sideMat, sideMat, imgMat, sideMat, imgMat, imgMat];
-            }
-
-            const body = new THREE.Mesh(bodyGeo, bodyMat);
-            body.position.y = hM / 2;
-            body.castShadow = true;
-            body.receiveShadow = true;
-            body.userData = { instanceId: item.instanceId };
-            group.add(body);
-            this.selectableMeshes.push(body);
-
-            // Crisp architectural edge lines
-            const edgeGeo = new THREE.EdgesGeometry(bodyGeo);
-            const edgeMat = new THREE.LineBasicMaterial({
-                color: isSelected ? 0x1f1933 : 0xffffff,
-                transparent: true,
-                opacity: isSelected ? 0.95 : 0.42,
-            });
-            const edgeLines = new THREE.LineSegments(edgeGeo, edgeMat);
-            edgeLines.position.y = hM / 2;
-            group.add(edgeLines);
-
-            // Front-face indicator trim (only when no custom photo is mapped so photo stays unobstructed)
-            if (!item.image_url) {
-                const trimW = wM * 0.72;
-                const trimH = Math.min(0.09, hM * 0.16);
-                const trimGeo = new THREE.BoxGeometry(trimW, trimH, 0.018);
-                const trimMat = new THREE.MeshStandardMaterial({
-                    color: 0xffffff,
-                    roughness: 0.3,
-                    metalness: 0.2,
-                });
-                const trim = new THREE.Mesh(trimGeo, trimMat);
-                trim.position.set(0, Math.min(hM - trimH, hM * 0.76), dM / 2 + 0.008);
-                group.add(trim);
-            }
-
-            // Selection ring on floor
-            if (isSelected) {
-                const ringGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(wM + 0.1, 0.02, dM + 0.1));
-                const ringMat = new THREE.LineBasicMaterial({ color: 0x6d4aff });
-                const ring = new THREE.LineSegments(ringGeo, ringMat);
-                ring.position.y = 0.02;
-                group.add(ring);
-            }
 
             this.furnitureGroup.add(group);
 

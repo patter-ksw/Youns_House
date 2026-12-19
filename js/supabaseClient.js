@@ -276,11 +276,21 @@ export async function fetchFurniture(userId) {
 
 export async function createFurniture(userId, payload) {
     if (useCloud(userId)) {
-        const { data, error } = await supabaseClient
+        let { data, error } = await supabaseClient
             .from('yh_furniture')
             .insert([{ ...payload, user_id: userId }])
             .select()
             .maybeSingle();
+        if (error && /model_type/i.test(error.message || '')) {
+            const { model_type, ...fallbackPayload } = payload;
+            const retry = await supabaseClient
+                .from('yh_furniture')
+                .insert([{ ...fallbackPayload, user_id: userId }])
+                .select()
+                .maybeSingle();
+            data = retry.data ? { ...retry.data, model_type } : null;
+            error = retry.error;
+        }
         if (error) throw error;
         return data;
     }
@@ -300,10 +310,19 @@ export async function createFurniture(userId, payload) {
 export async function createFurnitureBatch(userId, items) {
     if (useCloud(userId)) {
         const rows = items.map((it) => ({ ...it, user_id: userId }));
-        const { data, error } = await supabaseClient
+        let { data, error } = await supabaseClient
             .from('yh_furniture')
             .insert(rows)
             .select();
+        if (error && /model_type/i.test(error.message || '')) {
+            const fallbackRows = rows.map(({ model_type, ...rest }) => rest);
+            const retry = await supabaseClient
+                .from('yh_furniture')
+                .insert(fallbackRows)
+                .select();
+            data = retry.data;
+            error = retry.error;
+        }
         if (error) throw error;
         return data || [];
     }
@@ -322,13 +341,25 @@ export async function createFurnitureBatch(userId, items) {
 
 export async function updateFurniture(userId, id, patch) {
     if (useCloud(userId)) {
-        const { data, error } = await supabaseClient
+        let { data, error } = await supabaseClient
             .from('yh_furniture')
             .update(patch)
             .eq('id', id)
             .eq('user_id', userId)
             .select()
             .maybeSingle();
+        if (error && /model_type/i.test(error.message || '')) {
+            const { model_type, ...fallbackPatch } = patch;
+            const retry = await supabaseClient
+                .from('yh_furniture')
+                .update(fallbackPatch)
+                .eq('id', id)
+                .eq('user_id', userId)
+                .select()
+                .maybeSingle();
+            data = retry.data ? { ...retry.data, model_type } : null;
+            error = retry.error;
+        }
         if (error) throw error;
         return data;
     }

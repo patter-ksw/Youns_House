@@ -12,15 +12,37 @@ export const ROOM_COLORS = [
 ];
 
 export const DEFAULT_FURNITURE_PRESETS = [
-    { name: '양문형 냉장고', category: '주방', width_cm: 91, depth_cm: 74, height_cm: 178, color: '#64748b', memo: '앞문 열림 공간 고려' },
-    { name: '김치냉장고', category: '주방', width_cm: 70, depth_cm: 70, height_cm: 180, color: '#0ea5e9', memo: '스탠드형' },
-    { name: '4인 식탁', category: '주방', width_cm: 140, depth_cm: 80, height_cm: 75, color: '#92400e', memo: '의자 포함 시 앞뒤 여유' },
-    { name: '3인 소파', category: '거실', width_cm: 210, depth_cm: 92, height_cm: 85, color: '#7c4dff', memo: '거실 메인 소파' },
-    { name: 'TV 거실장', category: '거실', width_cm: 180, depth_cm: 45, height_cm: 50, color: '#f59e0b', memo: '65인치 TV 거치' },
-    { name: '퀸 침대', category: '침실', width_cm: 160, depth_cm: 210, height_cm: 100, color: '#ec4899', memo: '프레임 포함' },
-    { name: '컴퓨터 책상', category: '서재', width_cm: 140, depth_cm: 70, height_cm: 74, color: '#3b82f6', memo: '모니터/키보드' },
-    { name: '2도어 옷장', category: '수납', width_cm: 120, depth_cm: 60, height_cm: 210, color: '#10b981', memo: '여닫이/슬라이딩' },
+    { name: '양문형 냉장고', category: '주방', model_type: 'fridge', width_cm: 91, depth_cm: 74, height_cm: 178, color: '#64748b', memo: '앞문 열림 공간 고려' },
+    { name: '김치냉장고', category: '주방', model_type: 'fridge', width_cm: 70, depth_cm: 70, height_cm: 180, color: '#0ea5e9', memo: '스탠드형' },
+    { name: '4인 식탁', category: '주방', model_type: 'table', width_cm: 140, depth_cm: 80, height_cm: 75, color: '#92400e', memo: '의자 포함 시 앞뒤 여유' },
+    { name: '3인 소파', category: '거실', model_type: 'sofa', width_cm: 210, depth_cm: 92, height_cm: 85, color: '#7c4dff', memo: '거실 메인 소파' },
+    { name: 'TV 거실장', category: '거실', model_type: 'cabinet', width_cm: 180, depth_cm: 45, height_cm: 50, color: '#f59e0b', memo: '65인치 TV 거치' },
+    { name: '퀸 침대', category: '침실', model_type: 'bed', width_cm: 160, depth_cm: 210, height_cm: 100, color: '#ec4899', memo: '프레임 포함' },
+    { name: '컴퓨터 책상', category: '서재', model_type: 'desk', width_cm: 140, depth_cm: 70, height_cm: 74, color: '#3b82f6', memo: '모니터/키보드' },
+    { name: '2도어 옷장', category: '수납', model_type: 'wardrobe', width_cm: 120, depth_cm: 60, height_cm: 210, color: '#10b981', memo: '여닫이/슬라이딩' },
 ];
+
+/**
+ * Resolves the 3D sculptural preset for a furniture item.
+ * If model_type is 'auto' or unset, smartly infers from the item's Korean/English name.
+ */
+export function resolveModelType(item) {
+    const explicit = item?.model_type;
+    if (explicit && explicit !== 'auto') return explicit;
+    const name = (item?.name || '').toLowerCase();
+
+    if (/원형|라운드|둥근|round/.test(name)) return 'round_table';
+    if (/거실장|티비장|tv장|tv\s*거실장|콘솔|협탁|장식장/.test(name)) return 'cabinet';
+    if (/tv|티비|텔레비전|모니터|스크린|oled|qled/.test(name)) return 'tv';
+    if (/소파|쇼파|카우치|sofa|couch/.test(name)) return 'sofa';
+    if (/식탁|테이블|탁자|table|dining/.test(name)) return 'table';
+    if (/책상|데스크|desk/.test(name)) return 'desk';
+    if (/침대|베드|매트리스|bed/.test(name)) return 'bed';
+    if (/냉장고|김치|냉동고|fridge|refrigerator/.test(name)) return 'fridge';
+    if (/옷장|장롱|붙박이|서랍장|행거|수납장|책장|신발장|wardrobe|closet|dresser/.test(name)) return 'wardrobe';
+    if (/의자|체어|스툴|chair|stool/.test(name)) return 'chair';
+    return 'box';
+}
 
 export const state = {
     user: null,
